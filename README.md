@@ -17,20 +17,32 @@ API: `http://localhost:3001`
 Health: `GET /health`  
 KDS WebSocket: `ws://localhost:3001/kds`
 
-### Seeded admin
+### Database seed
 
-On startup, the app will create an owner account from `.env` if `ADMIN_EMAIL` and
-`ADMIN_PASSWORD` are set.
+Seed initial demo data (idempotent — safe to re-run):
 
-- Email: `ADMIN_EMAIL`
-- Password: `ADMIN_PASSWORD`
-- Name: `ADMIN_NAME` (optional, defaults to `System Admin`)
+```bash
+npm run seed
+```
 
-Change the default admin password before using this outside local development.
+This creates:
+
+- Admin owner from `.env` (`ADMIN_EMAIL` / `ADMIN_PASSWORD`)
+- Sample staff users (manager, cashier, waiter, chef, barista)
+- Menu categories + items
+- Floor tables
+- Ingredients
+- Recipes linked to menu items
+
+Staff demo password: `password123`
+
+On first boot (empty users table), the app still creates the owner automatically.
+After first login, change the password with `POST /auth/change-password`.
 
 ## Auth
 
 - `POST /auth/login` — get JWT
+- `POST /auth/change-password` — authenticated password change
 - `POST /users` — owner/manager creates staff user
 
 Send `Authorization: Bearer <token>` on protected routes.

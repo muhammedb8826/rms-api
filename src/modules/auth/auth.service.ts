@@ -1,9 +1,9 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import * as bcrypt from 'bcrypt';
-import { UsersService } from '../users/users.service';
-import { LoginDto } from './dto/auth.dto';
+import { compare, hash } from 'bcrypt';
 import { UserRole } from '../../common/enums';
+import { UsersService } from '../users/users.service';
+import { ChangePasswordDto, LoginDto } from './dto/auth.dto';
 
 @Injectable()
 export class AuthService {
@@ -18,12 +18,25 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    const valid = await bcrypt.compare(dto.password, user.passwordHash);
+    const valid = await compare(dto.password, user.passwordHash);
     if (!valid || !user.isActive) {
       throw new UnauthorizedException('Invalid credentials');
     }
 
     return this.buildAuthResponse(user);
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    const user = await this.usersService.findById(userId);
+    const valid = await compare(dto.currentPassword, user.passwordHash);
+    if (!valid) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+
+    const passwordHash = await hash(dto.newPassword, 10);
+    await this.usersService.updatePassword(user.id, passwordHash);
+
+    return { message: 'Password updated successfully' };
   }
 
   private buildAuthResponse(user: {

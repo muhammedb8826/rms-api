@@ -10,12 +10,19 @@ import { UserRole } from '../../common/enums';
 import { CreateUserDto } from './dto/create-user.dto';
 import { User } from './user.entity';
 
+export type PublicUser = Omit<User, 'passwordHash' | 'shifts' | 'attendanceRecords'>;
+
 @Injectable()
 export class UsersService {
   constructor(
     @InjectRepository(User)
     private readonly usersRepo: Repository<User>,
   ) {}
+
+  toPublicUser(user: User): PublicUser {
+    const { passwordHash: _passwordHash, ...publicUser } = user;
+    return publicUser as PublicUser;
+  }
 
   async create(data: Partial<User>): Promise<User> {
     const existing = await this.usersRepo.findOne({
@@ -28,11 +35,11 @@ export class UsersService {
     return this.usersRepo.save(user);
   }
 
-  async createStaff(dto: CreateUserDto): Promise<User> {
+  async createStaff(dto: CreateUserDto): Promise<PublicUser> {
     const role = dto.role ?? UserRole.WAITER;
     const passwordHash = await hash(dto.password, 10);
 
-    return this.create({
+    const user = await this.create({
       name: dto.name,
       email: dto.email,
       passwordHash,
@@ -40,6 +47,8 @@ export class UsersService {
       hourlyRate: dto.hourlyRate ?? 0,
       ...this.defaultPermissions(role),
     });
+
+    return this.toPublicUser(user);
   }
 
   findByEmail(email: string) {
@@ -52,6 +61,10 @@ export class UsersService {
       throw new NotFoundException('User not found');
     }
     return user;
+  }
+
+  async findPublicById(id: string) {
+    return this.toPublicUser(await this.findById(id));
   }
 
   findAll() {
@@ -87,21 +100,56 @@ export class UsersService {
   ) {
     const user = await this.findById(id);
     Object.assign(user, data);
+    return this.toPublicUser(await this.usersRepo.save(user));
+  }
+
+  async updatePassword(userId: string, passwordHash: string) {
+    const user = await this.findById(userId);
+    user.passwordHash = passwordHash;
     return this.usersRepo.save(user);
   }
 
-  async seedAdmin(data: {
+  /**
+   * First-boot only: creates the owner when the users table is empty.
+   * Never overwrites an existing password.
+   */
+  async seedAdminIfEmpty(data: {
     name: string;
     email: string;
     password: string;
-  }): Promise<User> {
-    const existing = await this.findByEmail(data.email);
-    if (existing) {
-      return existing;
+  }): Promise<{ created: boolean; email: string }> {
+    const count = await this.usersRepo.count();
+    if (count > 0) {
+      return { created: false, email: data.email };
     }
 
-    const passwordHash = await hash(data.password, 10);
+    await this.createAdmin(data);
+    return { created: true, email: data.email };
+  }
 
+  /**
+   * Creates the owner if missing. Never overwrites an existing password.
+   */
+  async upsertAdmin(data: {
+    name: string;
+    email: string;
+    password: string;
+  }): Promise<{ created: boolean; email: string }> {
+    const existing = await this.findByEmail(data.email);
+    if (existing) {
+      return { created: false, email: data.email };
+    }
+
+    await this.createAdmin(data);
+    return { created: true, email: data.email };
+  }
+
+  private async createAdmin(data: {
+    name: string;
+    email: string;
+    password: string;
+  }) {
+    const passwordHash = await hash(data.password, 10);
     return this.usersRepo.save(
       this.usersRepo.create({
         name: data.name,

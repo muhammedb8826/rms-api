@@ -34,7 +34,7 @@ export class UsersController {
   @Get(':id')
   @Roles(UserRole.OWNER, UserRole.MANAGER)
   findOne(@Param('id') id: string) {
-    return this.usersService.findById(id);
+    return this.usersService.findPublicById(id);
   }
 
   @Patch(':id/permissions')

@@ -17,13 +17,14 @@ async function bootstrap() {
 
   const config = app.get(ConfigService);
   const usersService = app.get(UsersService);
-  await seedAdminFromEnv(config, usersService);
+  await seedAdminOnFirstBoot(config, usersService);
+
   const port = config.get<number>('PORT', 3000);
   await app.listen(port);
   console.log(`Restaurant API running on http://localhost:${port}`);
 }
 
-async function seedAdminFromEnv(
+async function seedAdminOnFirstBoot(
   config: ConfigService,
   usersService: UsersService,
 ) {
@@ -34,13 +35,15 @@ async function seedAdminFromEnv(
     return;
   }
 
-  await usersService.seedAdmin({
+  const result = await usersService.seedAdminIfEmpty({
     name: config.get<string>('ADMIN_NAME', 'System Admin'),
     email,
     password,
   });
 
-  console.log(`Admin account ready: ${email}`);
+  if (result.created) {
+    console.log(`First-boot admin created: ${result.email}`);
+  }
 }
 
 void bootstrap();

@@ -57,12 +57,12 @@ Content-Type: application/json
 
 ### `POST /auth/login`
 
-**Request**
+Use the seeded admin on first boot:
 
 ```json
 {
-  "email": "alex@restaurant.local",
-  "password": "secret123"
+  "email": "admin@restaurant.local",
+  "password": "<ADMIN_PASSWORD from .env>"
 }
 ```
 
@@ -73,9 +73,9 @@ Content-Type: application/json
   "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
   "user": {
     "id": "8f1c2a3b-1111-2222-3333-444455556666",
-    "name": "Alex Manager",
-    "email": "alex@restaurant.local",
-    "role": "manager",
+    "name": "System Admin",
+    "email": "admin@restaurant.local",
+    "role": "owner",
     "canAccessCashDrawer": true,
     "canVoidOrders": true,
     "canViewSensitiveReports": true
@@ -90,6 +90,27 @@ Content-Type: application/json
   "statusCode": 401,
   "message": "Invalid credentials",
   "error": "Unauthorized"
+}
+```
+
+### `POST /auth/change-password`
+
+Requires JWT. Use this after first login (do not rely on `.env` password forever).
+
+**Request**
+
+```json
+{
+  "currentPassword": "password",
+  "newPassword": "new-secure-password"
+}
+```
+
+**Response `200`**
+
+```json
+{
+  "message": "Password updated successfully"
 }
 ```
 
@@ -125,7 +146,6 @@ Default: `waiter`
   "id": "8f1c2a3b-1111-2222-3333-444455556666",
   "name": "Sara Waiter",
   "email": "sara@restaurant.local",
-  "passwordHash": "$2b$10$...",
   "role": "waiter",
   "hourlyRate": "12.00",
   "isActive": true,
@@ -136,6 +156,8 @@ Default: `waiter`
   "updatedAt": "2026-07-29T10:00:00.000Z"
 }
 ```
+
+Password hashes are never returned from user APIs.
 
 ### `GET /users`
 
@@ -171,7 +193,6 @@ Roles: `owner`, `manager`
   "id": "8f1c2a3b-1111-2222-3333-444455556666",
   "name": "Alex Manager",
   "email": "alex@restaurant.local",
-  "passwordHash": "...",
   "role": "manager",
   "hourlyRate": "25.00",
   "isActive": true,

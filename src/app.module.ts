@@ -13,6 +13,7 @@ import { RecipesModule } from './modules/recipes/recipes.module';
 import { StaffModule } from './modules/staff/staff.module';
 import { TablesModule } from './modules/tables/tables.module';
 import { UsersModule } from './modules/users/users.module';
+import { SeedModule } from './database/seed/seed.module';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { UsersModule } from './modules/users/users.module';
     RecipesModule,
     StaffModule,
     AnalyticsModule,
+    SeedModule,
   ],
   controllers: [AppController],
 })
