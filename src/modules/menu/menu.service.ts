@@ -1,0 +1,73 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { MenuCategory } from './menu-category.entity';
+import { MenuItem } from './menu-item.entity';
+import {
+  CreateCategoryDto,
+  CreateMenuItemDto,
+  UpdateMenuItemDto,
+} from './dto/menu.dto';
+
+@Injectable()
+export class MenuService {
+  constructor(
+    @InjectRepository(MenuCategory)
+    private readonly categoriesRepo: Repository<MenuCategory>,
+    @InjectRepository(MenuItem)
+    private readonly itemsRepo: Repository<MenuItem>,
+  ) {}
+
+  createCategory(dto: CreateCategoryDto) {
+    const category = this.categoriesRepo.create(dto);
+    return this.categoriesRepo.save(category);
+  }
+
+  findCategories() {
+    return this.categoriesRepo.find({
+      relations: ['items'],
+      order: { sortOrder: 'ASC', name: 'ASC' },
+    });
+  }
+
+  async createItem(dto: CreateMenuItemDto) {
+    const category = await this.categoriesRepo.findOne({
+      where: { id: dto.categoryId },
+    });
+    if (!category) {
+      throw new NotFoundException('Category not found');
+    }
+    const item = this.itemsRepo.create(dto);
+    return this.itemsRepo.save(item);
+  }
+
+  findItems() {
+    return this.itemsRepo.find({
+      relations: ['category'],
+      order: { name: 'ASC' },
+    });
+  }
+
+  async findItem(id: string) {
+    const item = await this.itemsRepo.findOne({
+      where: { id },
+      relations: ['category'],
+    });
+    if (!item) {
+      throw new NotFoundException('Menu item not found');
+    }
+    return item;
+  }
+
+  async updateItem(id: string, dto: UpdateMenuItemDto) {
+    const item = await this.findItem(id);
+    Object.assign(item, dto);
+    return this.itemsRepo.save(item);
+  }
+
+  async removeItem(id: string) {
+    const item = await this.findItem(id);
+    await this.itemsRepo.remove(item);
+    return { deleted: true };
+  }
+}

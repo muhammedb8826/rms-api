@@ -1,0 +1,128 @@
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Between, Repository } from 'typeorm';
+import { OrderStatus, PaymentStatus } from '../../common/enums';
+import { OrderItem } from '../orders/order-item.entity';
+import { Order } from '../orders/order.entity';
+import { Payment } from '../payments/payment.entity';
+import { Recipe } from '../recipes/recipe.entity';
+
+@Injectable()
+export class AnalyticsService {
+  constructor(
+    @InjectRepository(Order)
+    private readonly ordersRepo: Repository<Order>,
+    @InjectRepository(OrderItem)
+    private readonly orderItemsRepo: Repository<OrderItem>,
+    @InjectRepository(Payment)
+    private readonly paymentsRepo: Repository<Payment>,
+    @InjectRepository(Recipe)
+    private readonly recipesRepo: Repository<Recipe>,
+  ) {}
+
+  private assertSensitiveAccess(user: { canViewSensitiveReports: boolean }) {
+    if (!user.canViewSensitiveReports) {
+      throw new ForbiddenException('Sensitive reports restricted');
+    }
+  }
+
+  async dashboard(
+    from: string,
+    to: string,
+    user: { canViewSensitiveReports: boolean },
+  ) {
+    this.assertSensitiveAccess(user);
+
+    const start = new Date(from);
+    const end = new Date(to);
+
+    const orders = await this.ordersRepo.find({
+      where: {
+        createdAt: Between(start, end),
+        status: OrderStatus.COMPLETED,
+      },
+      relations: ['items'],
+    });
+
+    const payments = await this.paymentsRepo.find({
+      where: {
+        createdAt: Between(start, end),
+        status: PaymentStatus.COMPLETED,
+      },
+    });
+
+    const revenue = payments.reduce((sum, p) => sum + Number(p.amount), 0);
+    const orderRevenue = orders.reduce((sum, o) => sum + Number(o.total), 0);
+
+    const itemCounts = new Map<
+      string,
+      { name: string; quantity: number; revenue: number }
+    >();
+    for (const order of orders) {
+      for (const item of order.items) {
+        const existing = itemCounts.get(item.menuItemId) ?? {
+          name: item.name,
+          quantity: 0,
+          revenue: 0,
+        };
+        existing.quantity += item.quantity;
+        existing.revenue += Number(item.lineTotal);
+        itemCounts.set(item.menuItemId, existing);
+      }
+    }
+
+    const topItems = Array.from(itemCounts.values())
+      .sort((a, b) => b.quantity - a.quantity)
+      .slice(0, 10);
+
+    const hourBuckets = Array.from({ length: 24 }, (_, hour) => ({
+      hour,
+      orders: 0,
+      revenue: 0,
+    }));
+    for (const order of orders) {
+      const hour = new Date(order.createdAt).getHours();
+      hourBuckets[hour].orders += 1;
+      hourBuckets[hour].revenue += Number(order.total);
+    }
+
+    const recipes = await this.recipesRepo.find({
+      relations: ['menuItem', 'ingredients', 'ingredients.ingredient'],
+    });
+    let estimatedFoodCost = 0;
+    for (const order of orders) {
+      for (const item of order.items) {
+        const recipe = recipes.find((r) => r.menuItemId === item.menuItemId);
+        if (!recipe) continue;
+        const unitCost = recipe.ingredients.reduce(
+          (sum, ri) =>
+            sum + Number(ri.quantity) * Number(ri.ingredient.unitCost),
+          0,
+        );
+        estimatedFoodCost += unitCost * item.quantity;
+      }
+    }
+
+    const profit = orderRevenue - estimatedFoodCost;
+    const profitMargin =
+      orderRevenue > 0 ? Number(((profit / orderRevenue) * 100).toFixed(2)) : 0;
+
+    return {
+      from,
+      to,
+      dailyRevenue: Number(revenue.toFixed(2)),
+      completedOrders: orders.length,
+      averageTicket:
+        orders.length > 0
+          ? Number((orderRevenue / orders.length).toFixed(2))
+          : 0,
+      estimatedFoodCost: Number(estimatedFoodCost.toFixed(2)),
+      profit: Number(profit.toFixed(2)),
+      profitMargin,
+      peakHours: [...hourBuckets]
+        .sort((a, b) => b.orders - a.orders)
+        .slice(0, 5),
+      topMenuItems: topItems,
+    };
+  }
+}
