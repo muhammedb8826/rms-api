@@ -32,7 +32,40 @@ export class RestaurantSettings {
   orderFlowMode: OrderFlowMode;
 
   @Column({ type: 'varchar', nullable: true })
+  address: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  phone: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  email: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  receiptHeader: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
   receiptFooter: string | null;
+
+  @Column({ default: 'Tax Invoice' })
+  invoiceTitle: string;
+
+  @Column({ type: 'text', nullable: true })
+  invoiceNotes: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  kotHeader: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  kotFooter: string | null;
+
+  @Column({ type: 'int', default: 80 })
+  printPaperWidthMm: number;
+
+  @Column({ default: true })
+  printShowLogo: boolean;
+
+  @Column({ default: true })
+  printShowTaxBreakdown: boolean;
 
   @CreateDateColumn()
   createdAt: Date;

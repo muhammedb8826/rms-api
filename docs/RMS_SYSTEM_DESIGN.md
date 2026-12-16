@@ -141,6 +141,20 @@ sequenceDiagram
 
 ---
 
+## 4b. Database migrations
+
+Schema is managed with TypeORM migrations (`DB_SYNC=false`).
+
+| Command | Purpose |
+|---------|---------|
+| `npm run migration:run` | Apply pending migrations (fresh DB) |
+| `npm run migration:baseline` | Mark InitialSchema applied on a DB that was built with sync |
+| `npm run migration:generate -- src/database/migrations/Name` | Diff entities → new migration |
+| `npm run migration:revert` | Revert last migration |
+| `npm run migration:show` | List applied / pending |
+
+Optional: `DB_MIGRATIONS_RUN=true` runs pending migrations on API boot.
+
 ## 5. Entity relationship (core)
 
 ```mermaid
