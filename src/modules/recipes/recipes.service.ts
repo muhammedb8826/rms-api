@@ -5,8 +5,10 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
+import { paginateRepository } from '../../common/utils/pagination.util';
 import { MenuItem } from '../menu/menu-item.entity';
-import { CreateRecipeDto } from './dto/recipe.dto';
+import { CreateRecipeDto, UpdateRecipeDto } from './dto/recipe.dto';
 import { RecipeIngredient } from './recipe-ingredient.entity';
 import { Recipe } from './recipe.entity';
 
@@ -48,9 +50,10 @@ export class RecipesService {
     return this.recipesRepo.save(recipe);
   }
 
-  findAll() {
-    return this.recipesRepo.find({
+  findAll(query: PaginationQueryDto = {}) {
+    return paginateRepository(this.recipesRepo, query, {
       relations: ['menuItem', 'ingredients', 'ingredients.ingredient'],
+      order: { createdAt: 'DESC' },
     });
   }
 
@@ -63,6 +66,29 @@ export class RecipesService {
       throw new NotFoundException('Recipe not found');
     }
     return recipe;
+  }
+
+  async update(id: string, dto: UpdateRecipeDto) {
+    const recipe = await this.findOne(id);
+    if (dto.instructions !== undefined) {
+      recipe.instructions = dto.instructions;
+    }
+    if (dto.portionYield !== undefined) {
+      recipe.portionYield = dto.portionYield;
+    }
+    if (dto.ingredients) {
+      await this.recipeIngredientsRepo.delete({ recipeId: id });
+      recipe.ingredients = dto.ingredients.map((i) =>
+        this.recipeIngredientsRepo.create({
+          recipeId: id,
+          ingredientId: i.ingredientId,
+          quantity: i.quantity,
+        }),
+      );
+      await this.recipeIngredientsRepo.save(recipe.ingredients);
+    }
+    await this.recipesRepo.save(recipe);
+    return this.findOne(id);
   }
 
   async costing(id: string) {

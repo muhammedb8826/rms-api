@@ -8,11 +8,17 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { OrderStatus, OrderType } from '../../common/enums';
+import {
+  OrderInventoryStatus,
+  OrderPaymentStatus,
+  OrderStatus,
+  OrderType,
+} from '../../common/enums';
+import { Customer } from '../customers/customer.entity';
+import { Payment } from '../payments/payment.entity';
 import { RestaurantTable } from '../tables/table.entity';
 import { User } from '../users/user.entity';
 import { OrderItem } from './order-item.entity';
-import { Payment } from '../payments/payment.entity';
 
 @Entity('orders')
 export class Order {
@@ -27,6 +33,20 @@ export class Order {
 
   @Column({ type: 'enum', enum: OrderStatus, default: OrderStatus.PENDING })
   status: OrderStatus;
+
+  @Column({
+    type: 'enum',
+    enum: OrderPaymentStatus,
+    default: OrderPaymentStatus.UNPAID,
+  })
+  paymentStatus: OrderPaymentStatus;
+
+  @Column({
+    type: 'enum',
+    enum: OrderInventoryStatus,
+    default: OrderInventoryStatus.PENDING,
+  })
+  inventoryStatus: OrderInventoryStatus;
 
   @Column({ nullable: true })
   tableId: string | null;
@@ -44,6 +64,13 @@ export class Order {
   @ManyToOne(() => User, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'serverId' })
   server: User | null;
+
+  @Column({ nullable: true })
+  customerId: string | null;
+
+  @ManyToOne(() => Customer, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'customerId' })
+  customer: Customer | null;
 
   @Column({ type: 'varchar', nullable: true })
   customerName: string | null;
@@ -68,6 +95,9 @@ export class Order {
 
   @Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
   taxAmount: number;
+
+  @Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
+  serviceChargeAmount: number;
 
   @Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
   total: number;

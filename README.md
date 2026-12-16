@@ -27,12 +27,14 @@ npm run seed
 
 This creates:
 
+- Restaurant settings (ETB, 15% tax)
 - Admin owner from `.env` (`ADMIN_EMAIL` / `ADMIN_PASSWORD`)
 - Sample staff users (manager, cashier, waiter, chef, barista)
+- Suppliers + ingredients (linked)
 - Menu categories + items
 - Floor tables
-- Ingredients
 - Recipes linked to menu items
+- Sample customers
 
 Staff demo password: `password123`
 
@@ -47,16 +49,25 @@ After first login, change the password with `POST /auth/change-password`.
 
 Send `Authorization: Bearer <token>` on protected routes.
 
+## System design
+
+See [docs/RMS_SYSTEM_DESIGN.md](./docs/RMS_SYSTEM_DESIGN.md) for the full SRS and technical blueprint (JWT auth, single restaurant, phased roadmap).
+
 ## Modules
 
 | Area | Base path | Features |
 |------|-----------|----------|
-| POS / Orders | `/orders` | dine-in, takeaway, online, delivery; discounts; voids |
+| Settings | `/settings` | restaurant name, tax, service charge, currency |
+| POS / Orders | `/orders` | dine-in/takeaway/delivery; discounts; voids; add/remove items; payment + inventory status |
 | Tables | `/tables` | status + floor plan coordinates |
-| Payments | `/payments` | cash/card/wallet, split bills (simulated gateway) |
+| Payments | `/payments` | cash/card/wallet, splits, refunds (simulated gateway) |
+| Cash | `/cash/sessions` | open/close register sessions |
 | KDS | `/kds` | tickets by station, item status, live WS updates |
-| Inventory | `/inventory` | stock, low-stock alerts, purchase orders |
+| Inventory | `/inventory` | stock ledger, low-stock alerts, purchase orders |
+| Suppliers | `/suppliers` | supplier master data |
 | Recipes | `/recipes` | ingredient links + food cost % |
+| Customers | `/customers` | CRM profiles |
+| Reservations | `/reservations` | table bookings, seat, cancel |
 | Staff | `/staff` | shifts, attendance, payroll summary |
 | Analytics | `/analytics/dashboard` | revenue, margins, peak hours, top items |
 | Users | `/users` | role/permission management |

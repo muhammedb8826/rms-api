@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -8,16 +9,19 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { ApiMessage } from '../../common/decorators/api-message.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
-import { OrderStatus, UserRole } from '../../common/enums';
+import { UserRole } from '../../common/enums';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import {
+  AddOrderItemDto,
   ApplyDiscountDto,
   CreateOrderDto,
   UpdateOrderStatusDto,
 } from './dto/order.dto';
+import { OrderQueryDto } from './dto/order-query.dto';
 import { OrdersService } from './orders.service';
 
 @Controller('orders')
@@ -26,13 +30,14 @@ export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
 
   @Post()
+  @ApiMessage('Order created successfully')
   create(@Body() dto: CreateOrderDto, @CurrentUser() user: { id: string }) {
     return this.ordersService.create(dto, user.id);
   }
 
   @Get()
-  findAll(@Query('status') status?: OrderStatus) {
-    return this.ordersService.findAll(status);
+  findAll(@Query() query: OrderQueryDto) {
+    return this.ordersService.findAll(query);
   }
 
   @Get(':id')
@@ -54,6 +59,16 @@ export class OrdersController {
   @Roles(UserRole.OWNER, UserRole.MANAGER, UserRole.CASHIER)
   applyDiscount(@Param('id') id: string, @Body() dto: ApplyDiscountDto) {
     return this.ordersService.applyDiscount(id, dto);
+  }
+
+  @Post(':id/items')
+  addItem(@Param('id') id: string, @Body() dto: AddOrderItemDto) {
+    return this.ordersService.addItem(id, dto);
+  }
+
+  @Delete(':id/items/:itemId')
+  removeItem(@Param('id') id: string, @Param('itemId') itemId: string) {
+    return this.ordersService.removeItem(id, itemId);
   }
 
   @Post(':id/items/:itemId/void')

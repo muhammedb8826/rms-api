@@ -2,18 +2,21 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
+  OrderPaymentStatus,
   OrderStatus,
   PaymentMethod,
   PaymentStatus,
   TableStatus,
 } from '../../common/enums';
+import { CashService } from '../cash/cash.service';
 import { OrdersService } from '../orders/orders.service';
 import { TablesService } from '../tables/tables.service';
-import { ProcessPaymentDto } from './dto/payment.dto';
+import { ProcessPaymentDto, RefundPaymentDto } from './dto/payment.dto';
 import { Payment } from './payment.entity';
 
 @Injectable()
@@ -23,6 +26,7 @@ export class PaymentsService {
     private readonly paymentsRepo: Repository<Payment>,
     private readonly ordersService: OrdersService,
     private readonly tablesService: TablesService,
+    private readonly cashService: CashService,
   ) {}
 
   async process(
@@ -33,10 +37,16 @@ export class PaymentsService {
     if ([OrderStatus.COMPLETED, OrderStatus.CANCELLED].includes(order.status)) {
       throw new BadRequestException('Order is already closed');
     }
+    if (order.paymentStatus === OrderPaymentStatus.REFUNDED) {
+      throw new BadRequestException('Order payments were refunded');
+    }
 
     const hasCash = dto.splits.some((s) => s.method === PaymentMethod.CASH);
     if (hasCash && !user.canAccessCashDrawer) {
       throw new ForbiddenException('No cash drawer access');
+    }
+    if (hasCash) {
+      await this.cashService.requireOpenSession();
     }
 
     const paidSoFar = (order.payments || [])
@@ -70,7 +80,7 @@ export class PaymentsService {
       payments.push(await this.paymentsRepo.save(payment));
     }
 
-    const refreshed = await this.ordersService.findOne(order.id);
+    const refreshed = await this.ordersService.syncPaymentStatus(order.id);
     const completedPaid = refreshed.payments
       .filter((p) => p.status === PaymentStatus.COMPLETED)
       .reduce((sum, p) => sum + Number(p.amount), 0);
@@ -96,6 +106,59 @@ export class PaymentsService {
     };
   }
 
+  async refund(
+    paymentId: string,
+    dto: RefundPaymentDto,
+    user: { id: string; canVoidOrders: boolean },
+  ) {
+    if (!user.canVoidOrders) {
+      throw new ForbiddenException('Refunds require void permission');
+    }
+
+    const payment = await this.paymentsRepo.findOne({
+      where: { id: paymentId },
+    });
+    if (!payment) {
+      throw new NotFoundException('Payment not found');
+    }
+    if (payment.status !== PaymentStatus.COMPLETED) {
+      throw new BadRequestException('Only completed payments can be refunded');
+    }
+
+    const refundAmount = dto.amount ?? Number(payment.amount);
+    if (refundAmount > Number(payment.amount)) {
+      throw new BadRequestException('Refund exceeds payment amount');
+    }
+
+    if (refundAmount === Number(payment.amount)) {
+      payment.status = PaymentStatus.REFUNDED;
+      payment.failureReason = dto.reason ?? 'Full refund';
+      await this.paymentsRepo.save(payment);
+    } else {
+      payment.amount = Number(
+        (Number(payment.amount) - refundAmount).toFixed(2),
+      );
+      await this.paymentsRepo.save(payment);
+      await this.paymentsRepo.save(
+        this.paymentsRepo.create({
+          orderId: payment.orderId,
+          method: payment.method,
+          amount: refundAmount,
+          tipAmount: 0,
+          status: PaymentStatus.REFUNDED,
+          processedById: user.id,
+          externalReference: `REFUND-${Date.now()}`,
+          failureReason: dto.reason ?? 'Partial refund',
+          cardLast4: payment.cardLast4,
+          walletProvider: payment.walletProvider,
+        }),
+      );
+    }
+
+    const order = await this.ordersService.syncPaymentStatus(payment.orderId);
+    return { payment, order };
+  }
+
   findByOrder(orderId: string) {
     return this.paymentsRepo.find({
       where: { orderId },
@@ -109,7 +172,6 @@ export class PaymentsService {
     walletProvider?: string;
     cardLast4?: string;
   }) {
-    // Simulated terminal / wallet gateway. Replace with real PSP later.
     if (split.method === PaymentMethod.CARD && !split.cardLast4) {
       return {
         success: false,

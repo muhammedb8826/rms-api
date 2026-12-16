@@ -9,6 +9,44 @@ Authorization: Bearer <accessToken>
 Content-Type: application/json
 ```
 
+## Global response envelope
+
+Successful responses are wrapped:
+
+```json
+{
+  "success": true,
+  "data": {},
+  "message": "optional",
+  "meta": {
+    "page": 1,
+    "limit": 50,
+    "total": 120,
+    "totalPages": 3,
+    "hasNextPage": true,
+    "hasPreviousPage": false
+  },
+  "timestamp": "2026-12-16T20:00:00.000Z",
+  "path": "/orders"
+}
+```
+
+`meta` is present on paginated list endpoints (`page`, `limit`, `search`, `sortBy`, `sortOrder` query params).
+
+Errors:
+
+```json
+{
+  "success": false,
+  "statusCode": 400,
+  "error": "Bad Request",
+  "message": ["email: must be an email"],
+  "timestamp": "2026-12-16T20:00:00.000Z",
+  "path": "/auth/login"
+}
+```
+
+
 ---
 
 ## Auth flow (recommended)
@@ -1229,14 +1267,158 @@ If `from` / `to` omitted: today 00:00 → now.
 | Screen | APIs |
 |--------|------|
 | Login | `/auth/login` |
-| Floor plan / tables | `/tables/floor-plan`, `/tables/:id/status` |
-| POS order entry | `/menu/categories`, `/orders`, `/orders/:id/send-to-kitchen` |
-| Checkout | `/payments`, `/orders/:id/discount` |
+| Floor plan / tables | `/tables/floor-plan`, `/tables/:id/status`, create + floor-plan edit |
+| POS order entry | `/menu/categories`, `/orders`, `/orders/:id/send-to-kitchen`, `/orders/:id/items` |
+| Checkout | `/payments`, `/orders/:id/discount`, `/cash/sessions` |
 | KDS | `/kds/tickets` + WS `/kds` |
-| Inventory | `/inventory/*` |
-| Recipe costing | `/recipes/:id/costing` |
+| Menu admin | `/menu/categories`, `/menu/items` |
+| Inventory | `/inventory/*`, `/inventory/movements`, `/suppliers` |
+| Recipe costing | `/recipes`, `/recipes/:id/costing` |
+| Customers | `/customers` |
+| Reservations | `/reservations` |
+| Settings | `/settings` |
 | Staff schedule | `/staff/shifts`, `/staff/attendance/*` |
 | Dashboard | `/analytics/dashboard` |
+
+---
+
+## Settings
+
+### `GET /settings`
+
+**Response `200`**
+
+```json
+{
+  "id": "s1111111-1111-1111-1111-111111111111",
+  "restaurantName": "Qenenia Restaurant",
+  "currency": "ETB",
+  "taxRatePercent": "15.00",
+  "serviceChargePercent": "0.00",
+  "receiptFooter": "Thank you for dining with us"
+}
+```
+
+### `PATCH /settings`
+
+Roles: `owner`, `manager`
+
+```json
+{
+  "taxRatePercent": 15,
+  "serviceChargePercent": 10,
+  "currency": "ETB",
+  "restaurantName": "Qenenia Restaurant"
+}
+```
+
+Tax and service charge are applied when creating or recalculating orders.
+
+---
+
+## Cash sessions
+
+### `GET /cash/sessions/current`
+
+Returns the open session or `null`.
+
+### `POST /cash/sessions/open`
+
+Requires `canAccessCashDrawer`.
+
+```json
+{ "openingFloat": 100 }
+```
+
+### `POST /cash/sessions/close`
+
+```json
+{ "closingCash": 450 }
+```
+
+Returns `expectedCash` and `variance`. Cash payments require an open session.
+
+---
+
+## Order extensions
+
+Orders now include:
+
+- `paymentStatus`: `unpaid` | `partially_paid` | `paid` | `refunded`
+- `inventoryStatus`: `pending` | `consumed` | `released`
+- `serviceChargeAmount`
+
+### `POST /orders/:id/items`
+
+```json
+{ "menuItemId": "...", "quantity": 1, "notes": "No onion" }
+```
+
+### `DELETE /orders/:id/items/:itemId`
+
+Only queued items can be removed (void kitchen items instead).
+
+### `POST /payments/:id/refund`
+
+Roles: `owner`, `manager` with `canVoidOrders`.
+
+```json
+{ "amount": 10, "reason": "Customer complaint" }
+```
+
+---
+
+## Suppliers
+
+### `GET /suppliers` · `POST /suppliers` · `PATCH /suppliers/:id`
+
+```json
+{
+  "name": "Fresh Farms",
+  "contactName": "Abebe",
+  "phone": "+251911000001"
+}
+```
+
+Purchase orders accept optional `supplierId`. Ingredients may link via `supplierId`.
+
+### `GET /inventory/movements?ingredientId=`
+
+Append-only stock ledger (`adjustment`, `purchase_receipt`, `sale_consumption`, …).
+
+---
+
+## Customers & reservations
+
+### `GET /customers?search=` · `POST /customers` · `PATCH /customers/:id`
+
+### `POST /reservations`
+
+```json
+{
+  "guestName": "Lidya",
+  "partySize": 4,
+  "reservedAt": "2026-12-20T19:00:00.000Z",
+  "tableId": "t1111111-1111-1111-1111-111111111111"
+}
+```
+
+### `POST /reservations/:id/seat` · `POST /reservations/:id/cancel`
+
+Seating marks the table `occupied`; cancel returns it to `available`.
+
+---
+
+## Recipes update
+
+### `PATCH /recipes/:id`
+
+```json
+{
+  "instructions": "Updated steps",
+  "ingredients": [{ "ingredientId": "...", "quantity": 0.2 }]
+}
+```
 
 ---
 
@@ -1245,5 +1427,6 @@ If `from` / `to` omitted: today 00:00 → now.
 1. Decimal fields may arrive as **strings** from Postgres (`"14.50"`). Coerce with `Number(value)` in the client.
 2. Create a dine-in order only after selecting a table; backend rejects dine-in without `tableId`.
 3. Poll `/kds/tickets` every few seconds **or** prefer the WebSocket `tickets` event.
-4. Hide cash tender if `!user.canAccessCashDrawer`.
+4. Hide cash tender if `!user.canAccessCashDrawer`. Open a cash session before cash payments.
 5. Hide void / analytics if the matching permission flag is false.
+6. Prefer `order.paymentStatus` for checkout UI rather than only `order.status`.

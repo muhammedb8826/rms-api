@@ -6,7 +6,13 @@ import {
 import { hash } from 'bcrypt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { UserRole } from '../../common/enums';
+import {
+  PaginatedResult,
+  normalizeSortOrder,
+  paginateRepository,
+} from '../../common/utils/pagination.util';
 import { CreateUserDto } from './dto/create-user.dto';
 import { User } from './user.entity';
 
@@ -67,21 +73,15 @@ export class UsersService {
     return this.toPublicUser(await this.findById(id));
   }
 
-  findAll() {
-    return this.usersRepo.find({
-      select: [
-        'id',
-        'name',
-        'email',
-        'role',
-        'hourlyRate',
-        'isActive',
-        'canAccessCashDrawer',
-        'canVoidOrders',
-        'canViewSensitiveReports',
-        'createdAt',
-      ],
+  async findAll(query: PaginationQueryDto = {}) {
+    const sortBy = query.sortBy === 'name' ? 'name' : 'createdAt';
+    const result = await paginateRepository(this.usersRepo, query, {
+      order: { [sortBy]: normalizeSortOrder(query.sortOrder) },
     });
+    return new PaginatedResult(
+      result.items.map((user) => this.toPublicUser(user)),
+      result.meta,
+    );
   }
 
   async updatePermissions(

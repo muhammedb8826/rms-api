@@ -1,6 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { ILike, Repository } from 'typeorm';
+import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
+import {
+  normalizeSortOrder,
+  paginateRepository,
+} from '../../common/utils/pagination.util';
 import { MenuCategory } from './menu-category.entity';
 import { MenuItem } from './menu-item.entity';
 import {
@@ -41,10 +46,12 @@ export class MenuService {
     return this.itemsRepo.save(item);
   }
 
-  findItems() {
-    return this.itemsRepo.find({
+  findItems(query: PaginationQueryDto = {}) {
+    const search = query.search?.trim();
+    return paginateRepository(this.itemsRepo, query, {
+      where: search ? { name: ILike(`%${search}%`) } : undefined,
       relations: ['category'],
-      order: { name: 'ASC' },
+      order: { name: normalizeSortOrder(query.sortOrder || 'ASC') },
     });
   }
 

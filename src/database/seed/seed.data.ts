@@ -122,6 +122,16 @@ export const seedTables = [
   },
 ] as const;
 
+export const seedSuppliers = [
+  { name: 'Fresh Farms', contactName: 'Abebe', phone: '+251911000001' },
+  { name: 'Ocean Catch', contactName: 'Sara', phone: '+251911000002' },
+  { name: 'Green Valley', contactName: 'Tigist', phone: '+251911000003' },
+  { name: 'Bakery Co', contactName: 'Daniel', phone: '+251911000004' },
+  { name: 'Roast House', contactName: 'Yonas', phone: '+251911000005' },
+  { name: 'Sweet Supply', contactName: 'Hana', phone: '+251911000006' },
+  { name: 'Kitchen Depot', contactName: 'Mulugeta', phone: '+251911000007' },
+] as const;
+
 export const seedIngredients = [
   {
     name: 'Chicken Breast',
@@ -212,6 +222,19 @@ export const seedIngredients = [
     reorderQuantity: 10,
     unitCost: 2.4,
     supplierName: 'Kitchen Depot',
+  },
+] as const;
+
+export const seedCustomers = [
+  {
+    name: 'Lidya Bekele',
+    phone: '+251911111111',
+    email: 'lidya@example.com',
+  },
+  {
+    name: 'Samuel Tadesse',
+    phone: '+251922222222',
+    email: 'samuel@example.com',
   },
 ] as const;
 

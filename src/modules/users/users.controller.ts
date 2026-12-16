@@ -5,9 +5,12 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
+import { ApiMessage } from '../../common/decorators/api-message.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { UserRole } from '../../common/enums';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -21,14 +24,15 @@ export class UsersController {
 
   @Post()
   @Roles(UserRole.OWNER, UserRole.MANAGER)
+  @ApiMessage('User created successfully')
   create(@Body() dto: CreateUserDto) {
     return this.usersService.createStaff(dto);
   }
 
   @Get()
   @Roles(UserRole.OWNER, UserRole.MANAGER)
-  findAll() {
-    return this.usersService.findAll();
+  findAll(@Query() query: PaginationQueryDto) {
+    return this.usersService.findAll(query);
   }
 
   @Get(':id')

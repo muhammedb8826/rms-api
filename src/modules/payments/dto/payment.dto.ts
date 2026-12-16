@@ -44,3 +44,14 @@ export class ProcessPaymentDto {
   @Type(() => PaymentSplitDto)
   splits: PaymentSplitDto[];
 }
+
+export class RefundPaymentDto {
+  @IsOptional()
+  @IsNumber()
+  @Min(0.01)
+  amount?: number;
+
+  @IsOptional()
+  @IsString()
+  reason?: string;
+}

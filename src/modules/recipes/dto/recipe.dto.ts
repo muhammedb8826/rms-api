@@ -38,3 +38,21 @@ export class CreateRecipeDto {
   @Type(() => RecipeIngredientDto)
   ingredients: RecipeIngredientDto[];
 }
+
+export class UpdateRecipeDto {
+  @IsOptional()
+  @IsString()
+  instructions?: string | null;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  portionYield?: number;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => RecipeIngredientDto)
+  ingredients?: RecipeIngredientDto[];
+}

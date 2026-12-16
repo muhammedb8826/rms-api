@@ -34,6 +34,10 @@ export class CreateOrderDto {
   tableId?: string;
 
   @IsOptional()
+  @IsUUID()
+  customerId?: string;
+
+  @IsOptional()
   @IsString()
   customerName?: string;
 
@@ -81,4 +85,17 @@ export class ApplyDiscountDto {
   @IsNumber()
   @Min(0)
   discountAmount?: number;
+}
+
+export class AddOrderItemDto {
+  @IsUUID()
+  menuItemId: string;
+
+  @IsNumber()
+  @Min(1)
+  quantity: number;
+
+  @IsOptional()
+  @IsString()
+  notes?: string;
 }

@@ -40,6 +40,10 @@ export class CreateIngredientDto {
   @IsOptional()
   @IsString()
   supplierName?: string;
+
+  @IsOptional()
+  @IsUUID()
+  supplierId?: string;
 }
 
 export class AdjustStockDto {
@@ -50,6 +54,10 @@ export class AdjustStockDto {
   @IsNumber()
   @Min(0)
   unitCost?: number;
+
+  @IsOptional()
+  @IsString()
+  notes?: string;
 }
 
 class PurchaseOrderLineDto {
@@ -70,6 +78,10 @@ export class CreatePurchaseOrderDto {
   @IsOptional()
   @IsString()
   supplierName?: string;
+
+  @IsOptional()
+  @IsUUID()
+  supplierId?: string;
 
   @IsArray()
   @ArrayMinSize(1)

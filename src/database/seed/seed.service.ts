@@ -3,20 +3,25 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { UserRole } from '../../common/enums';
+import { Customer } from '../../modules/customers/customer.entity';
 import { Ingredient } from '../../modules/inventory/ingredient.entity';
 import { MenuCategory } from '../../modules/menu/menu-category.entity';
 import { MenuItem } from '../../modules/menu/menu-item.entity';
 import { RecipeIngredient } from '../../modules/recipes/recipe-ingredient.entity';
 import { Recipe } from '../../modules/recipes/recipe.entity';
+import { RestaurantSettings } from '../../modules/settings/restaurant-settings.entity';
+import { Supplier } from '../../modules/suppliers/supplier.entity';
 import { RestaurantTable } from '../../modules/tables/table.entity';
 import { User } from '../../modules/users/user.entity';
 import { UsersService } from '../../modules/users/users.service';
 import {
   seedCategories,
+  seedCustomers,
   seedIngredients,
   seedMenuItems,
   seedRecipes,
   seedStaff,
+  seedSuppliers,
   seedTables,
 } from './seed.data';
 
@@ -41,23 +46,49 @@ export class SeedService {
     private readonly recipesRepo: Repository<Recipe>,
     @InjectRepository(RecipeIngredient)
     private readonly recipeIngredientsRepo: Repository<RecipeIngredient>,
+    @InjectRepository(Supplier)
+    private readonly suppliersRepo: Repository<Supplier>,
+    @InjectRepository(RestaurantSettings)
+    private readonly settingsRepo: Repository<RestaurantSettings>,
+    @InjectRepository(Customer)
+    private readonly customersRepo: Repository<Customer>,
   ) {}
 
   async run() {
     this.logger.log('Starting database seed...');
 
     const summary = {
+      settings: await this.seedSettings(),
       admin: await this.seedAdmin(),
       staff: await this.seedStaffUsers(),
+      suppliers: await this.seedSupplierList(),
       categories: await this.seedMenuCategories(),
       menuItems: await this.seedMenu(),
       tables: await this.seedRestaurantTables(),
       ingredients: await this.seedInventory(),
       recipes: await this.seedRecipeBook(),
+      customers: await this.seedCustomerList(),
     };
 
     this.logger.log('Database seed completed');
     return summary;
+  }
+
+  private async seedSettings() {
+    const existing = await this.settingsRepo.find({ take: 1 });
+    if (existing[0]) {
+      return { created: 0, skipped: 1 };
+    }
+    await this.settingsRepo.save(
+      this.settingsRepo.create({
+        restaurantName: 'Qenenia Restaurant',
+        currency: 'ETB',
+        taxRatePercent: 15,
+        serviceChargePercent: 0,
+        receiptFooter: 'Thank you for dining with us',
+      }),
+    );
+    return { created: 1, skipped: 0 };
   }
 
   private async seedAdmin() {
@@ -104,6 +135,25 @@ export class SeedService {
         role: staff.role as UserRole,
         hourlyRate: staff.hourlyRate,
       });
+      created += 1;
+    }
+
+    return { created, skipped };
+  }
+
+  private async seedSupplierList() {
+    let created = 0;
+    let skipped = 0;
+
+    for (const supplier of seedSuppliers) {
+      const existing = await this.suppliersRepo.findOne({
+        where: { name: supplier.name },
+      });
+      if (existing) {
+        skipped += 1;
+        continue;
+      }
+      await this.suppliersRepo.save(this.suppliersRepo.create(supplier));
       created += 1;
     }
 
@@ -210,8 +260,15 @@ export class SeedService {
         continue;
       }
 
+      const supplier = await this.suppliersRepo.findOne({
+        where: { name: ingredient.supplierName },
+      });
+
       await this.ingredientsRepo.save(
-        this.ingredientsRepo.create({ ...ingredient }),
+        this.ingredientsRepo.create({
+          ...ingredient,
+          supplierId: supplier?.id ?? null,
+        }),
       );
       created += 1;
     }
@@ -276,6 +333,25 @@ export class SeedService {
           ingredients,
         }),
       );
+      created += 1;
+    }
+
+    return { created, skipped };
+  }
+
+  private async seedCustomerList() {
+    let created = 0;
+    let skipped = 0;
+
+    for (const customer of seedCustomers) {
+      const existing = await this.customersRepo.findOne({
+        where: { phone: customer.phone },
+      });
+      if (existing) {
+        skipped += 1;
+        continue;
+      }
+      await this.customersRepo.save(this.customersRepo.create(customer));
       created += 1;
     }
 

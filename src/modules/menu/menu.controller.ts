@@ -6,9 +6,12 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
+import { ApiMessage } from '../../common/decorators/api-message.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { UserRole } from '../../common/enums';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -26,6 +29,7 @@ export class MenuController {
 
   @Post('categories')
   @Roles(UserRole.OWNER, UserRole.MANAGER)
+  @ApiMessage('Category created successfully')
   createCategory(@Body() dto: CreateCategoryDto) {
     return this.menuService.createCategory(dto);
   }
@@ -37,13 +41,14 @@ export class MenuController {
 
   @Post('items')
   @Roles(UserRole.OWNER, UserRole.MANAGER)
+  @ApiMessage('Menu item created successfully')
   createItem(@Body() dto: CreateMenuItemDto) {
     return this.menuService.createItem(dto);
   }
 
   @Get('items')
-  findItems() {
-    return this.menuService.findItems();
+  findItems(@Query() query: PaginationQueryDto) {
+    return this.menuService.findItems(query);
   }
 
   @Get('items/:id')

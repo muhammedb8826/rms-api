@@ -7,19 +7,29 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import {
+  OrderInventoryStatus,
   OrderItemStatus,
+  OrderPaymentStatus,
   OrderStatus,
   OrderType,
+  PaymentStatus,
   TableStatus,
 } from '../../common/enums';
 import { MenuItem } from '../menu/menu-item.entity';
 import { TablesService } from '../tables/tables.service';
 import { InventoryService } from '../inventory/inventory.service';
+import { SettingsService } from '../settings/settings.service';
 import {
+  normalizeSortOrder,
+  paginateRepository,
+} from '../../common/utils/pagination.util';
+import {
+  AddOrderItemDto,
   ApplyDiscountDto,
   CreateOrderDto,
   UpdateOrderStatusDto,
 } from './dto/order.dto';
+import { OrderQueryDto } from './dto/order-query.dto';
 import { OrderItem } from './order-item.entity';
 import { Order } from './order.entity';
 
@@ -34,6 +44,7 @@ export class OrdersService {
     private readonly menuItemsRepo: Repository<MenuItem>,
     private readonly tablesService: TablesService,
     private readonly inventoryService: InventoryService,
+    private readonly settingsService: SettingsService,
   ) {}
 
   async create(dto: CreateOrderDto, serverId?: string) {
@@ -78,16 +89,17 @@ export class OrdersService {
     const discountPercent = dto.discountPercent ?? 0;
     const discountAmount =
       dto.discountAmount ?? (subtotal * discountPercent) / 100;
-    const taxable = Math.max(subtotal - discountAmount, 0);
-    const taxAmount = Number((taxable * 0.1).toFixed(2));
-    const total = Number((taxable + taxAmount).toFixed(2));
+    const totals = await this.computeTotals(subtotal, discountAmount);
 
     const order = this.ordersRepo.create({
       orderNumber: this.generateOrderNumber(),
       type: dto.type,
       status: OrderStatus.PENDING,
+      paymentStatus: OrderPaymentStatus.UNPAID,
+      inventoryStatus: OrderInventoryStatus.PENDING,
       tableId: dto.tableId ?? null,
       serverId: serverId ?? null,
+      customerId: dto.customerId ?? null,
       customerName: dto.customerName ?? null,
       customerPhone: dto.customerPhone ?? null,
       deliveryAddress: dto.deliveryAddress ?? null,
@@ -95,8 +107,9 @@ export class OrdersService {
       subtotal,
       discountPercent,
       discountAmount,
-      taxAmount,
-      total,
+      taxAmount: totals.taxAmount,
+      serviceChargeAmount: totals.serviceChargeAmount,
+      total: totals.total,
       items: orderItems,
     });
 
@@ -109,18 +122,22 @@ export class OrdersService {
     return this.findOne(saved.id);
   }
 
-  findAll(status?: OrderStatus) {
-    return this.ordersRepo.find({
-      where: status ? { status } : {},
+  findAll(query: OrderQueryDto = {}) {
+    const sortBy =
+      query.sortBy === 'total' || query.sortBy === 'orderNumber'
+        ? query.sortBy
+        : 'createdAt';
+    return paginateRepository(this.ordersRepo, query, {
+      where: query.status ? { status: query.status } : undefined,
       relations: ['items', 'table', 'payments'],
-      order: { createdAt: 'DESC' },
+      order: { [sortBy]: normalizeSortOrder(query.sortOrder) },
     });
   }
 
   async findOne(id: string) {
     const order = await this.ordersRepo.findOne({
       where: { id },
-      relations: ['items', 'table', 'payments', 'server'],
+      relations: ['items', 'table', 'payments', 'server', 'customer'],
     });
     if (!order) {
       throw new NotFoundException('Order not found');
@@ -145,7 +162,10 @@ export class OrdersService {
 
     if (dto.status === OrderStatus.COMPLETED) {
       order.completedAt = new Date();
-      await this.inventoryService.deductForOrder(order);
+      if (order.inventoryStatus !== OrderInventoryStatus.CONSUMED) {
+        await this.inventoryService.deductForOrder(order);
+        order.inventoryStatus = OrderInventoryStatus.CONSUMED;
+      }
       if (order.tableId) {
         await this.tablesService.setStatus(order.tableId, TableStatus.DIRTY);
       }
@@ -153,6 +173,9 @@ export class OrdersService {
 
     if (dto.status === OrderStatus.CANCELLED && order.tableId) {
       await this.tablesService.setStatus(order.tableId, TableStatus.AVAILABLE);
+      if (order.inventoryStatus === OrderInventoryStatus.PENDING) {
+        order.inventoryStatus = OrderInventoryStatus.RELEASED;
+      }
     }
 
     await this.ordersRepo.save(order);
@@ -164,21 +187,98 @@ export class OrdersService {
     if ([OrderStatus.COMPLETED, OrderStatus.CANCELLED].includes(order.status)) {
       throw new BadRequestException('Cannot discount a closed order');
     }
+    if (order.paymentStatus === OrderPaymentStatus.PAID) {
+      throw new BadRequestException('Cannot discount a paid order');
+    }
 
     order.discountPercent = dto.discountPercent ?? order.discountPercent;
     order.discountAmount =
       dto.discountAmount ??
       (Number(order.subtotal) * Number(order.discountPercent)) / 100;
 
-    const taxable = Math.max(
-      Number(order.subtotal) - Number(order.discountAmount),
-      0,
+    const totals = await this.computeTotals(
+      Number(order.subtotal),
+      Number(order.discountAmount),
     );
-    order.taxAmount = Number((taxable * 0.1).toFixed(2));
-    order.total = Number((taxable + Number(order.taxAmount)).toFixed(2));
+    order.taxAmount = totals.taxAmount;
+    order.serviceChargeAmount = totals.serviceChargeAmount;
+    order.total = totals.total;
 
     await this.ordersRepo.save(order);
     return this.findOne(id);
+  }
+
+  async addItem(orderId: string, dto: AddOrderItemDto) {
+    const order = await this.findOne(orderId);
+    if ([OrderStatus.COMPLETED, OrderStatus.CANCELLED].includes(order.status)) {
+      throw new BadRequestException('Cannot modify a closed order');
+    }
+    if (
+      [OrderPaymentStatus.PAID, OrderPaymentStatus.REFUNDED].includes(
+        order.paymentStatus,
+      )
+    ) {
+      throw new BadRequestException('Cannot modify a settled order');
+    }
+
+    const menuItem = await this.menuItemsRepo.findOne({
+      where: { id: dto.menuItemId },
+    });
+    if (!menuItem || !menuItem.isAvailable) {
+      throw new BadRequestException('Menu item unavailable');
+    }
+
+    const unitPrice = Number(menuItem.price);
+    const item = this.orderItemsRepo.create({
+      orderId,
+      menuItemId: menuItem.id,
+      name: menuItem.name,
+      quantity: dto.quantity,
+      unitPrice,
+      lineTotal: unitPrice * dto.quantity,
+      prepStation: menuItem.prepStation,
+      status: OrderItemStatus.QUEUED,
+      notes: dto.notes ?? null,
+    });
+    await this.orderItemsRepo.save(item);
+
+    return this.recalculateTotals(orderId);
+  }
+
+  async removeItem(orderId: string, itemId: string) {
+    const order = await this.findOne(orderId);
+    if ([OrderStatus.COMPLETED, OrderStatus.CANCELLED].includes(order.status)) {
+      throw new BadRequestException('Cannot modify a closed order');
+    }
+    if (
+      [OrderPaymentStatus.PAID, OrderPaymentStatus.REFUNDED].includes(
+        order.paymentStatus,
+      )
+    ) {
+      throw new BadRequestException('Cannot modify a settled order');
+    }
+
+    const item = await this.orderItemsRepo.findOne({
+      where: { id: itemId, orderId },
+    });
+    if (!item) {
+      throw new NotFoundException('Order item not found');
+    }
+    if (item.status !== OrderItemStatus.QUEUED) {
+      throw new BadRequestException(
+        'Only queued items can be removed; void kitchen items instead',
+      );
+    }
+
+    const activeCount = order.items.filter(
+      (i) => i.status !== OrderItemStatus.VOIDED && i.id !== itemId,
+    ).length;
+    if (activeCount < 1) {
+      throw new BadRequestException('Order must keep at least one item');
+    }
+
+    await this.orderItemsRepo.remove(item);
+    return this.recalculateTotals(orderId);
   }
 
   async voidItem(
@@ -201,21 +301,69 @@ export class OrdersService {
     item.lineTotal = 0;
     await this.orderItemsRepo.save(item);
 
+    return this.recalculateTotals(orderId);
+  }
+
+  async syncPaymentStatus(orderId: string) {
+    const order = await this.findOne(orderId);
+    const completedPaid = (order.payments || [])
+      .filter((p) => p.status === PaymentStatus.COMPLETED)
+      .reduce((sum, p) => sum + Number(p.amount), 0);
+    const refunded = (order.payments || []).some(
+      (p) => p.status === PaymentStatus.REFUNDED,
+    );
+
+    if (refunded && completedPaid <= 0) {
+      order.paymentStatus = OrderPaymentStatus.REFUNDED;
+    } else if (Number(completedPaid.toFixed(2)) >= Number(order.total)) {
+      order.paymentStatus = OrderPaymentStatus.PAID;
+    } else if (completedPaid > 0) {
+      order.paymentStatus = OrderPaymentStatus.PARTIALLY_PAID;
+    } else {
+      order.paymentStatus = OrderPaymentStatus.UNPAID;
+    }
+
+    await this.ordersRepo.save(order);
+    return this.findOne(orderId);
+  }
+
+  async markInventoryConsumed(orderId: string) {
+    const order = await this.findOne(orderId);
+    order.inventoryStatus = OrderInventoryStatus.CONSUMED;
+    await this.ordersRepo.save(order);
+    return order;
+  }
+
+  private async recalculateTotals(orderId: string) {
     const order = await this.findOne(orderId);
     const subtotal = order.items
       .filter((i) => i.status !== OrderItemStatus.VOIDED)
       .reduce((sum, i) => sum + Number(i.lineTotal), 0);
     order.subtotal = subtotal;
     const discountAmount =
-      (subtotal * Number(order.discountPercent)) / 100 ||
-      Number(order.discountAmount);
+      Number(order.discountPercent) > 0
+        ? (subtotal * Number(order.discountPercent)) / 100
+        : Number(order.discountAmount);
     order.discountAmount = discountAmount;
-    const taxable = Math.max(subtotal - discountAmount, 0);
-    order.taxAmount = Number((taxable * 0.1).toFixed(2));
-    order.total = Number((taxable + Number(order.taxAmount)).toFixed(2));
+    const totals = await this.computeTotals(subtotal, discountAmount);
+    order.taxAmount = totals.taxAmount;
+    order.serviceChargeAmount = totals.serviceChargeAmount;
+    order.total = totals.total;
     await this.ordersRepo.save(order);
-
     return this.findOne(orderId);
+  }
+
+  private async computeTotals(subtotal: number, discountAmount: number) {
+    const settings = await this.settingsService.get();
+    const taxable = Math.max(subtotal - discountAmount, 0);
+    const taxRate = Number(settings.taxRatePercent) / 100;
+    const serviceRate = Number(settings.serviceChargePercent) / 100;
+    const taxAmount = Number((taxable * taxRate).toFixed(2));
+    const serviceChargeAmount = Number((taxable * serviceRate).toFixed(2));
+    const total = Number(
+      (taxable + taxAmount + serviceChargeAmount).toFixed(2),
+    );
+    return { taxAmount, serviceChargeAmount, total };
   }
 
   private generateOrderNumber() {

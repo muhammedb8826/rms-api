@@ -1,5 +1,6 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { CashModule } from '../cash/cash.module';
 import { OrdersModule } from '../orders/orders.module';
 import { TablesModule } from '../tables/tables.module';
 import { Payment } from './payment.entity';
@@ -11,6 +12,7 @@ import { PaymentsService } from './payments.service';
     TypeOrmModule.forFeature([Payment]),
     forwardRef(() => OrdersModule),
     TablesModule,
+    CashModule,
   ],
   controllers: [PaymentsController],
   providers: [PaymentsService],

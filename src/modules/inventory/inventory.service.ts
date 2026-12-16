@@ -1,9 +1,19 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { OrderItemStatus, PurchaseOrderStatus } from '../../common/enums';
+import { ILike, Repository } from 'typeorm';
+import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
+import {
+  OrderItemStatus,
+  PurchaseOrderStatus,
+  StockMovementType,
+} from '../../common/enums';
+import {
+  normalizeSortOrder,
+  paginateRepository,
+} from '../../common/utils/pagination.util';
 import { Order } from '../orders/order.entity';
 import { Recipe } from '../recipes/recipe.entity';
+import { SuppliersService } from '../suppliers/suppliers.service';
 import {
   AdjustStockDto,
   CreateIngredientDto,
@@ -12,6 +22,7 @@ import {
 import { Ingredient } from './ingredient.entity';
 import { PurchaseOrderItem } from './purchase-order-item.entity';
 import { PurchaseOrder } from './purchase-order.entity';
+import { StockMovement } from './stock-movement.entity';
 
 @Injectable()
 export class InventoryService {
@@ -24,6 +35,9 @@ export class InventoryService {
     private readonly poItemsRepo: Repository<PurchaseOrderItem>,
     @InjectRepository(Recipe)
     private readonly recipesRepo: Repository<Recipe>,
+    @InjectRepository(StockMovement)
+    private readonly movementsRepo: Repository<StockMovement>,
+    private readonly suppliersService: SuppliersService,
   ) {}
 
   createIngredient(dto: CreateIngredientDto) {
@@ -31,26 +45,50 @@ export class InventoryService {
     return this.ingredientsRepo.save(ingredient);
   }
 
-  findIngredients() {
-    return this.ingredientsRepo.find({ order: { name: 'ASC' } });
+  findIngredients(query: PaginationQueryDto = {}) {
+    const search = query.search?.trim();
+    return paginateRepository(this.ingredientsRepo, query, {
+      where: search ? { name: ILike(`%${search}%`) } : undefined,
+      relations: ['supplier'],
+      order: { name: normalizeSortOrder(query.sortOrder || 'ASC') },
+    });
   }
 
   async findIngredient(id: string) {
-    const ingredient = await this.ingredientsRepo.findOne({ where: { id } });
+    const ingredient = await this.ingredientsRepo.findOne({
+      where: { id },
+      relations: ['supplier'],
+    });
     if (!ingredient) {
       throw new NotFoundException('Ingredient not found');
     }
     return ingredient;
   }
 
-  async adjustStock(id: string, dto: AdjustStockDto) {
-    const ingredient = await this.findIngredient(id);
-    ingredient.quantityOnHand =
-      Number(ingredient.quantityOnHand) + Number(dto.quantityDelta);
-    if (dto.unitCost !== undefined) {
-      ingredient.unitCost = dto.unitCost;
-    }
-    return this.ingredientsRepo.save(ingredient);
+  async adjustStock(
+    id: string,
+    dto: AdjustStockDto,
+    createdById?: string,
+  ) {
+    return this.applyMovement({
+      ingredientId: id,
+      type: StockMovementType.ADJUSTMENT,
+      quantityDelta: dto.quantityDelta,
+      unitCost: dto.unitCost,
+      notes: dto.notes,
+      createdById,
+      referenceType: 'manual_adjustment',
+    });
+  }
+
+  listMovements(query: PaginationQueryDto & { ingredientId?: string } = {}) {
+    return paginateRepository(this.movementsRepo, query, {
+      where: query.ingredientId
+        ? { ingredientId: query.ingredientId }
+        : undefined,
+      relations: ['ingredient', 'createdBy'],
+      order: { createdAt: 'DESC' },
+    });
   }
 
   async lowStockAlerts() {
@@ -80,10 +118,12 @@ export class InventoryService {
       });
     });
 
+    const first = low[0];
     const po = this.poRepo.create({
       poNumber: `PO-${Date.now()}`,
       status: PurchaseOrderStatus.DRAFT,
-      supplierName: low[0].supplierName,
+      supplierName: first.supplierName,
+      supplierId: first.supplierId,
       createdById: createdById ?? null,
       totalCost: items.reduce((sum, i) => sum + Number(i.lineTotal), 0),
       items,
@@ -93,6 +133,12 @@ export class InventoryService {
   }
 
   async createPurchaseOrder(dto: CreatePurchaseOrderDto, createdById?: string) {
+    let supplierName = dto.supplierName ?? null;
+    if (dto.supplierId) {
+      const supplier = await this.suppliersService.findOne(dto.supplierId);
+      supplierName = supplier.name;
+    }
+
     const items: PurchaseOrderItem[] = [];
     for (const line of dto.items) {
       const ingredient = await this.findIngredient(line.ingredientId);
@@ -110,7 +156,8 @@ export class InventoryService {
     const po = this.poRepo.create({
       poNumber: `PO-${Date.now()}`,
       status: PurchaseOrderStatus.DRAFT,
-      supplierName: dto.supplierName ?? null,
+      supplierName,
+      supplierId: dto.supplierId ?? null,
       createdById: createdById ?? null,
       totalCost: items.reduce((sum, i) => sum + Number(i.lineTotal), 0),
       items,
@@ -129,7 +176,7 @@ export class InventoryService {
     return this.poRepo.save(po);
   }
 
-  async receivePurchaseOrder(id: string) {
+  async receivePurchaseOrder(id: string, createdById?: string) {
     const po = await this.poRepo.findOne({
       where: { id },
       relations: ['items', 'items.ingredient'],
@@ -137,20 +184,25 @@ export class InventoryService {
     if (!po) throw new NotFoundException('Purchase order not found');
 
     for (const item of po.items) {
-      const ingredient = await this.findIngredient(item.ingredientId);
-      ingredient.quantityOnHand =
-        Number(ingredient.quantityOnHand) + Number(item.quantity);
-      ingredient.unitCost = Number(item.unitCost);
-      await this.ingredientsRepo.save(ingredient);
+      await this.applyMovement({
+        ingredientId: item.ingredientId,
+        type: StockMovementType.PURCHASE_RECEIPT,
+        quantityDelta: Number(item.quantity),
+        unitCost: Number(item.unitCost),
+        referenceType: 'purchase_order',
+        referenceId: po.id,
+        createdById,
+        notes: `PO ${po.poNumber}`,
+      });
     }
 
     po.status = PurchaseOrderStatus.RECEIVED;
     return this.poRepo.save(po);
   }
 
-  listPurchaseOrders() {
-    return this.poRepo.find({
-      relations: ['items', 'items.ingredient'],
+  listPurchaseOrders(query: PaginationQueryDto = {}) {
+    return paginateRepository(this.poRepo, query, {
+      relations: ['items', 'items.ingredient', 'supplier'],
       order: { createdAt: 'DESC' },
     });
   }
@@ -168,13 +220,16 @@ export class InventoryService {
       if (!recipe) continue;
 
       for (const ri of recipe.ingredients) {
-        const ingredient = await this.findIngredient(ri.ingredientId);
         const used = Number(ri.quantity) * Number(line.quantity);
-        ingredient.quantityOnHand = Math.max(
-          Number(ingredient.quantityOnHand) - used,
-          0,
-        );
-        await this.ingredientsRepo.save(ingredient);
+        await this.applyMovement({
+          ingredientId: ri.ingredientId,
+          type: StockMovementType.SALE_CONSUMPTION,
+          quantityDelta: -used,
+          unitCost: Number(ri.ingredient.unitCost),
+          referenceType: 'order',
+          referenceId: order.id,
+          notes: `Order ${order.orderNumber} · ${line.name}`,
+        });
       }
     }
 
@@ -182,5 +237,43 @@ export class InventoryService {
     if (low.length) {
       await this.createPurchaseOrderFromLowStock();
     }
+  }
+
+  private async applyMovement(input: {
+    ingredientId: string;
+    type: StockMovementType;
+    quantityDelta: number;
+    unitCost?: number;
+    notes?: string | null;
+    createdById?: string | null;
+    referenceType?: string | null;
+    referenceId?: string | null;
+  }) {
+    const ingredient = await this.findIngredient(input.ingredientId);
+    const nextQty = Math.max(
+      Number(ingredient.quantityOnHand) + Number(input.quantityDelta),
+      0,
+    );
+    ingredient.quantityOnHand = nextQty;
+    if (input.unitCost !== undefined) {
+      ingredient.unitCost = input.unitCost;
+    }
+    await this.ingredientsRepo.save(ingredient);
+
+    await this.movementsRepo.save(
+      this.movementsRepo.create({
+        ingredientId: ingredient.id,
+        type: input.type,
+        quantityDelta: input.quantityDelta,
+        quantityAfter: nextQty,
+        unitCost: input.unitCost ?? Number(ingredient.unitCost),
+        notes: input.notes ?? null,
+        createdById: input.createdById ?? null,
+        referenceType: input.referenceType ?? null,
+        referenceId: input.referenceId ?? null,
+      }),
+    );
+
+    return this.findIngredient(ingredient.id);
   }
 }

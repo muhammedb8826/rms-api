@@ -31,6 +31,19 @@ export enum OrderStatus {
   CANCELLED = 'cancelled',
 }
 
+export enum OrderPaymentStatus {
+  UNPAID = 'unpaid',
+  PARTIALLY_PAID = 'partially_paid',
+  PAID = 'paid',
+  REFUNDED = 'refunded',
+}
+
+export enum OrderInventoryStatus {
+  PENDING = 'pending',
+  CONSUMED = 'consumed',
+  RELEASED = 'released',
+}
+
 export enum OrderItemStatus {
   QUEUED = 'queued',
   PREPARING = 'preparing',
@@ -67,4 +80,25 @@ export enum PurchaseOrderStatus {
   SENT = 'sent',
   RECEIVED = 'received',
   CANCELLED = 'cancelled',
+}
+
+export enum StockMovementType {
+  ADJUSTMENT = 'adjustment',
+  PURCHASE_RECEIPT = 'purchase_receipt',
+  SALE_CONSUMPTION = 'sale_consumption',
+  WASTE = 'waste',
+  REFUND_REVERSAL = 'refund_reversal',
+}
+
+export enum CashSessionStatus {
+  OPEN = 'open',
+  CLOSED = 'closed',
+}
+
+export enum ReservationStatus {
+  BOOKED = 'booked',
+  SEATED = 'seated',
+  CANCELLED = 'cancelled',
+  NO_SHOW = 'no_show',
+  COMPLETED = 'completed',
 }
