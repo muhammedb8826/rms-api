@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, In, Repository } from 'typeorm';
 import { OrderStatus, PaymentStatus } from '../../common/enums';
+import { hasPermission } from '../../common/utils/permission-check.util';
 import { MenuItem } from '../menu/menu-item.entity';
 import { OrderItem } from '../orders/order-item.entity';
 import { Order } from '../orders/order.entity';
@@ -23,8 +24,12 @@ export class AnalyticsService {
     private readonly menuItemsRepo: Repository<MenuItem>,
   ) {}
 
-  private assertSensitiveAccess(user: { canViewSensitiveReports: boolean }) {
-    if (!user.canViewSensitiveReports) {
+  private assertSensitiveAccess(user: {
+    role?: string;
+    permissions?: string[];
+    canViewSensitiveReports?: boolean;
+  }) {
+    if (!hasPermission(user, 'reports.sensitive')) {
       throw new ForbiddenException('Sensitive reports restricted');
     }
   }
@@ -32,7 +37,11 @@ export class AnalyticsService {
   async dashboard(
     from: string,
     to: string,
-    user: { canViewSensitiveReports: boolean },
+    user: {
+      role?: string;
+      permissions?: string[];
+      canViewSensitiveReports?: boolean;
+    },
   ) {
     this.assertSensitiveAccess(user);
 

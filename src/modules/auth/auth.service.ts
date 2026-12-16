@@ -1,7 +1,9 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { compare, hash } from 'bcrypt';
+import { flagsFromPermissions } from '../../common/constants/permissions';
 import { UserRole } from '../../common/enums';
+import { PermissionsService } from '../permissions/permissions.service';
 import { UsersService } from '../users/users.service';
 import { ChangePasswordDto, LoginDto } from './dto/auth.dto';
 
@@ -9,6 +11,7 @@ import { ChangePasswordDto, LoginDto } from './dto/auth.dto';
 export class AuthService {
   constructor(
     private readonly usersService: UsersService,
+    private readonly permissionsService: PermissionsService,
     private readonly jwtService: JwtService,
   ) {}
 
@@ -39,22 +42,22 @@ export class AuthService {
     return { message: 'Password updated successfully' };
   }
 
-  private buildAuthResponse(user: {
+  private async buildAuthResponse(user: {
     id: string;
     email: string;
     name: string;
     role: UserRole;
-    canAccessCashDrawer: boolean;
-    canVoidOrders: boolean;
-    canViewSensitiveReports: boolean;
   }) {
+    const permissions =
+      await this.permissionsService.getEffectivePermissionCodes(user.id);
+    const flags = flagsFromPermissions(permissions);
+
     const payload = {
       sub: user.id,
       email: user.email,
       role: user.role,
-      canAccessCashDrawer: user.canAccessCashDrawer,
-      canVoidOrders: user.canVoidOrders,
-      canViewSensitiveReports: user.canViewSensitiveReports,
+      permissions,
+      ...flags,
     };
 
     return {
@@ -64,9 +67,8 @@ export class AuthService {
         name: user.name,
         email: user.email,
         role: user.role,
-        canAccessCashDrawer: user.canAccessCashDrawer,
-        canVoidOrders: user.canVoidOrders,
-        canViewSensitiveReports: user.canViewSensitiveReports,
+        permissions,
+        ...flags,
       },
     };
   }

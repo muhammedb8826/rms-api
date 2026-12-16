@@ -1,11 +1,14 @@
 import {
   ConflictException,
+  Inject,
   Injectable,
   NotFoundException,
+  forwardRef,
 } from '@nestjs/common';
 import { hash } from 'bcrypt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { flagsFromPermissions } from '../../common/constants/permissions';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { UserRole } from '../../common/enums';
 import {
@@ -13,21 +16,37 @@ import {
   normalizeSortOrder,
   paginateRepository,
 } from '../../common/utils/pagination.util';
+import { PermissionsService } from '../permissions/permissions.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { User } from './user.entity';
 
-export type PublicUser = Omit<User, 'passwordHash' | 'shifts' | 'attendanceRecords'>;
+export type PublicUser = Omit<
+  User,
+  'passwordHash' | 'shifts' | 'attendanceRecords'
+> & { permissions: string[] };
 
 @Injectable()
 export class UsersService {
   constructor(
     @InjectRepository(User)
     private readonly usersRepo: Repository<User>,
+    @Inject(forwardRef(() => PermissionsService))
+    private readonly permissionsService: PermissionsService,
   ) {}
 
-  toPublicUser(user: User): PublicUser {
+  async toPublicUser(user: User): Promise<PublicUser> {
     const { passwordHash: _passwordHash, ...publicUser } = user;
-    return publicUser as PublicUser;
+    const permissions =
+      await this.permissionsService.getEffectivePermissionCodes(user.id);
+    const flags = flagsFromPermissions(permissions);
+    return {
+      ...(publicUser as Omit<
+        User,
+        'passwordHash' | 'shifts' | 'attendanceRecords'
+      >),
+      ...flags,
+      permissions,
+    };
   }
 
   async create(data: Partial<User>): Promise<User> {
@@ -51,10 +70,13 @@ export class UsersService {
       passwordHash,
       role,
       hourlyRate: dto.hourlyRate ?? 0,
-      ...this.defaultPermissions(role),
+      canAccessCashDrawer: false,
+      canVoidOrders: false,
+      canViewSensitiveReports: false,
     });
 
-    return this.toPublicUser(user);
+    await this.permissionsService.applyRoleDefaultsToUser(user.id, role);
+    return this.toPublicUser(await this.findById(user.id));
   }
 
   findByEmail(email: string) {
@@ -78,29 +100,10 @@ export class UsersService {
     const result = await paginateRepository(this.usersRepo, query, {
       order: { [sortBy]: normalizeSortOrder(query.sortOrder) },
     });
-    return new PaginatedResult(
+    const items = await Promise.all(
       result.items.map((user) => this.toPublicUser(user)),
-      result.meta,
     );
-  }
-
-  async updatePermissions(
-    id: string,
-    data: Partial<
-      Pick<
-        User,
-        | 'role'
-        | 'canAccessCashDrawer'
-        | 'canVoidOrders'
-        | 'canViewSensitiveReports'
-        | 'isActive'
-        | 'hourlyRate'
-      >
-    >,
-  ) {
-    const user = await this.findById(id);
-    Object.assign(user, data);
-    return this.toPublicUser(await this.usersRepo.save(user));
+    return new PaginatedResult(items, result.meta);
   }
 
   async updatePassword(userId: string, passwordHash: string) {
@@ -150,7 +153,7 @@ export class UsersService {
     password: string;
   }) {
     const passwordHash = await hash(data.password, 10);
-    return this.usersRepo.save(
+    const user = await this.usersRepo.save(
       this.usersRepo.create({
         name: data.name,
         email: data.email,
@@ -163,29 +166,10 @@ export class UsersService {
         canViewSensitiveReports: true,
       }),
     );
-  }
-
-  private defaultPermissions(role: UserRole) {
-    switch (role) {
-      case UserRole.OWNER:
-      case UserRole.MANAGER:
-        return {
-          canAccessCashDrawer: true,
-          canVoidOrders: true,
-          canViewSensitiveReports: true,
-        };
-      case UserRole.CASHIER:
-        return {
-          canAccessCashDrawer: true,
-          canVoidOrders: false,
-          canViewSensitiveReports: false,
-        };
-      default:
-        return {
-          canAccessCashDrawer: false,
-          canVoidOrders: false,
-          canViewSensitiveReports: false,
-        };
-    }
+    await this.permissionsService.applyRoleDefaultsToUser(
+      user.id,
+      UserRole.OWNER,
+    );
+    return user;
   }
 }

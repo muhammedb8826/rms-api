@@ -23,6 +23,7 @@ import {
   normalizeSortOrder,
   paginateRepository,
 } from '../../common/utils/pagination.util';
+import { hasPermission } from '../../common/utils/permission-check.util';
 import {
   AddOrderItemDto,
   ApplyDiscountDto,
@@ -304,9 +305,13 @@ export class OrdersService {
   async voidItem(
     orderId: string,
     itemId: string,
-    user: { canVoidOrders: boolean },
+    user: {
+      role?: string;
+      permissions?: string[];
+      canVoidOrders?: boolean;
+    },
   ) {
-    if (!user.canVoidOrders) {
+    if (!hasPermission(user, 'orders.void')) {
       throw new ForbiddenException('You cannot void order items');
     }
 

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
+import { flagsFromPermissions } from '../../common/constants/permissions';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -17,17 +18,27 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     sub: string;
     email: string;
     role: string;
-    canAccessCashDrawer: boolean;
-    canVoidOrders: boolean;
-    canViewSensitiveReports: boolean;
+    permissions?: string[];
+    canAccessCashDrawer?: boolean;
+    canVoidOrders?: boolean;
+    canViewSensitiveReports?: boolean;
   }) {
+    const permissions = payload.permissions ?? [];
+    const flags =
+      permissions.length > 0
+        ? flagsFromPermissions(permissions)
+        : {
+            canAccessCashDrawer: Boolean(payload.canAccessCashDrawer),
+            canVoidOrders: Boolean(payload.canVoidOrders),
+            canViewSensitiveReports: Boolean(payload.canViewSensitiveReports),
+          };
+
     return {
       id: payload.sub,
       email: payload.email,
       role: payload.role,
-      canAccessCashDrawer: payload.canAccessCashDrawer,
-      canVoidOrders: payload.canVoidOrders,
-      canViewSensitiveReports: payload.canViewSensitiveReports,
+      permissions,
+      ...flags,
     };
   }
 }

@@ -11,9 +11,11 @@ import {
 } from '@nestjs/common';
 import { ApiMessage } from '../../common/decorators/api-message.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { UserRole } from '../../common/enums';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import {
   AddOrderItemDto,
@@ -25,7 +27,7 @@ import { OrderQueryDto } from './dto/order-query.dto';
 import { OrdersService } from './orders.service';
 
 @Controller('orders')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
 export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
 
@@ -57,6 +59,7 @@ export class OrdersController {
 
   @Patch(':id/discount')
   @Roles(UserRole.OWNER, UserRole.MANAGER, UserRole.CASHIER)
+  @RequirePermissions('orders.discount')
   applyDiscount(@Param('id') id: string, @Body() dto: ApplyDiscountDto) {
     return this.ordersService.applyDiscount(id, dto);
   }
@@ -72,10 +75,16 @@ export class OrdersController {
   }
 
   @Post(':id/items/:itemId/void')
+  @RequirePermissions('orders.void')
   voidItem(
     @Param('id') id: string,
     @Param('itemId') itemId: string,
-    @CurrentUser() user: { canVoidOrders: boolean },
+    @CurrentUser()
+    user: {
+      role?: string;
+      permissions?: string[];
+      canVoidOrders?: boolean;
+    },
   ) {
     return this.ordersService.voidItem(id, itemId, user);
   }

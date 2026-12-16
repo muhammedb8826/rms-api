@@ -13,6 +13,7 @@ import {
   PaymentStatus,
   TableStatus,
 } from '../../common/enums';
+import { hasPermission } from '../../common/utils/permission-check.util';
 import { CashService } from '../cash/cash.service';
 import { WaiterFloatService } from '../cash/waiter-float.service';
 import { OrdersService } from '../orders/orders.service';
@@ -35,7 +36,12 @@ export class PaymentsService {
 
   async process(
     dto: ProcessPaymentDto,
-    user: { id: string; canAccessCashDrawer: boolean },
+    user: {
+      id: string;
+      role?: string;
+      permissions?: string[];
+      canAccessCashDrawer?: boolean;
+    },
   ) {
     const order = await this.ordersService.findOne(dto.orderId);
     if ([OrderStatus.COMPLETED, OrderStatus.CANCELLED].includes(order.status)) {
@@ -48,7 +54,7 @@ export class PaymentsService {
     const waiterFloatMode = await this.settingsService.isWaiterFloatFlow();
 
     const hasCash = dto.splits.some((s) => s.method === PaymentMethod.CASH);
-    if (hasCash && !user.canAccessCashDrawer) {
+    if (hasCash && !hasPermission(user, 'cash.drawer')) {
       throw new ForbiddenException('No cash drawer access');
     }
     if (hasCash) {
@@ -140,9 +146,14 @@ export class PaymentsService {
   async refund(
     paymentId: string,
     dto: RefundPaymentDto,
-    user: { id: string; canVoidOrders: boolean },
+    user: {
+      id: string;
+      role?: string;
+      permissions?: string[];
+      canVoidOrders?: boolean;
+    },
   ) {
-    if (!user.canVoidOrders) {
+    if (!hasPermission(user, 'payments.refund')) {
       throw new ForbiddenException('Refunds require void permission');
     }
 

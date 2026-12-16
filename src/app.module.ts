@@ -19,6 +19,7 @@ import { StaffModule } from './modules/staff/staff.module';
 import { SuppliersModule } from './modules/suppliers/suppliers.module';
 import { TablesModule } from './modules/tables/tables.module';
 import { UsersModule } from './modules/users/users.module';
+import { PermissionsModule } from './modules/permissions/permissions.module';
 import { SeedModule } from './database/seed/seed.module';
 
 @Module({
@@ -46,6 +47,7 @@ import { SeedModule } from './database/seed/seed.module';
     }),
     AuthModule,
     UsersModule,
+    PermissionsModule,
     SettingsModule,
     MenuModule,
     TablesModule,
