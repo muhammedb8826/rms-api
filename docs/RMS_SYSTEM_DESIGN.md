@@ -85,7 +85,14 @@ Avoid a single status for every concern. Use orthogonal dimensions:
 | Payment status | `unpaid`, `partially_paid`, `paid`, `refunded` | Payments |
 | Inventory status | `pending`, `consumed`, `released` | Inventory (set when stock deducted) |
 
-### Dine-in happy path
+### Configurable order flow (`settings.orderFlowMode`)
+
+| Mode | Pattern |
+|------|---------|
+| `standard` | Order → kitchen → ready → serve → guest pays house → complete |
+| `waiter_float` | Open waiter float → order → waiter pays reception → kitchen (pay = approval) → ready → serve → complete; guest pays waiter offline |
+
+### Standard dine-in happy path
 
 ```mermaid
 sequenceDiagram
@@ -104,14 +111,33 @@ sequenceDiagram
   Payments->>Inventory: deduct via recipes, ledger entries
 ```
 
+### Waiter-float happy path
+
+```mermaid
+sequenceDiagram
+  participant Admin
+  participant Waiter
+  participant Reception
+  participant Kitchen
+
+  Admin->>Waiter: opening float
+  Waiter->>Reception: create order then pay from float
+  Reception->>Kitchen: paid = approved, fire KOT
+  Kitchen->>Waiter: ready then served
+  Waiter->>Waiter: collect from guest offline
+  Admin->>Waiter: close float / settle
+```
+
 ### Business rules
 
 1. Dine-in requires `tableId`; table → `occupied` on create.
 2. Tax = `(subtotal − discount) × taxRate`; service charge applied if configured.
-3. Full payment → `paymentStatus=paid`, order `completed`, inventory consumed, table `dirty`.
-4. Cancel open unpaid order → table `available`; inventory not consumed.
-5. Void requires `canVoidOrders`; recalc totals.
-6. Cash tender requires `canAccessCashDrawer` and an open cash session when cash sessions are enforced.
+3. **Standard:** full payment → `paymentStatus=paid`, order `completed`, inventory consumed, table `dirty`.
+4. **Waiter float:** full payment → `paid` + auto send-to-kitchen; complete when served; guest collection not tracked.
+5. Cancel open unpaid order → table `available`; inventory not consumed.
+6. Void requires `canVoidOrders`; recalc totals.
+7. Cash tender requires `canAccessCashDrawer` and an open cash session when cash sessions are enforced.
+8. Waiter-float payments require an open float for the order’s server.
 
 ---
 

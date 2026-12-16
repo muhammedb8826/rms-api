@@ -5,6 +5,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { OrderFlowMode } from '../../common/enums';
 
 @Entity('restaurant_settings')
 export class RestaurantSettings {
@@ -22,6 +23,13 @@ export class RestaurantSettings {
 
   @Column({ type: 'decimal', precision: 5, scale: 2, default: 0 })
   serviceChargePercent: number;
+
+  @Column({
+    type: 'enum',
+    enum: OrderFlowMode,
+    default: OrderFlowMode.STANDARD,
+  })
+  orderFlowMode: OrderFlowMode;
 
   @Column({ type: 'varchar', nullable: true })
   receiptFooter: string | null;

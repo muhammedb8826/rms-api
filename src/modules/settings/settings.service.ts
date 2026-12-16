@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { OrderFlowMode } from '../../common/enums';
 import { UpdateSettingsDto } from './dto/settings.dto';
 import { RestaurantSettings } from './restaurant-settings.entity';
 
@@ -26,9 +27,19 @@ export class SettingsService {
         currency: 'ETB',
         taxRatePercent: 15,
         serviceChargePercent: 0,
+        orderFlowMode: OrderFlowMode.STANDARD,
         receiptFooter: null,
       }),
     );
+  }
+
+  async getOrderFlowMode() {
+    const settings = await this.get();
+    return settings.orderFlowMode ?? OrderFlowMode.STANDARD;
+  }
+
+  async isWaiterFloatFlow() {
+    return (await this.getOrderFlowMode()) === OrderFlowMode.WAITER_FLOAT;
   }
 
   async update(dto: UpdateSettingsDto) {

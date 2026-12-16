@@ -95,6 +95,14 @@ export enum CashSessionStatus {
   CLOSED = 'closed',
 }
 
+/** Restaurant fulfillment / payment pattern */
+export enum OrderFlowMode {
+  /** Order → kitchen → ready → serve → guest pays house */
+  STANDARD = 'standard',
+  /** Waiter float → waiter pays reception → kitchen → ready → serve (guest pays waiter offline) */
+  WAITER_FLOAT = 'waiter_float',
+}
+
 export enum ReservationStatus {
   BOOKED = 'booked',
   SEATED = 'seated',

@@ -1,7 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { OrderItemStatus, OrderStatus, PrepStation } from '../../common/enums';
+import { OrdersService } from '../orders/orders.service';
 import { OrderItem } from '../orders/order-item.entity';
 import { Order } from '../orders/order.entity';
 import { KdsGateway } from './kds.gateway';
@@ -14,6 +15,8 @@ export class KdsService {
     @InjectRepository(OrderItem)
     private readonly itemsRepo: Repository<OrderItem>,
     private readonly kdsGateway: KdsGateway,
+    @Inject(forwardRef(() => OrdersService))
+    private readonly ordersService: OrdersService,
   ) {}
 
   async getTickets(station?: PrepStation) {
@@ -96,10 +99,18 @@ export class KdsService {
       const active = order.items.filter(
         (i) => i.status !== OrderItemStatus.VOIDED,
       );
+      const allServed = active.every(
+        (i) => i.status === OrderItemStatus.SERVED,
+      );
       const allReady = active.every((i) =>
         [OrderItemStatus.READY, OrderItemStatus.SERVED].includes(i.status),
       );
-      if (allReady) {
+
+      if (allServed) {
+        await this.ordersService.updateStatus(order.id, {
+          status: OrderStatus.SERVED,
+        });
+      } else if (allReady && order.status !== OrderStatus.READY) {
         order.status = OrderStatus.READY;
         await this.ordersRepo.save(order);
       }

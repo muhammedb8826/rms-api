@@ -1,4 +1,12 @@
-import { IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
+import {
+  IsEnum,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+} from 'class-validator';
+import { OrderFlowMode } from '../../../common/enums';
 
 export class UpdateSettingsDto {
   @IsOptional()
@@ -20,6 +28,10 @@ export class UpdateSettingsDto {
   @Min(0)
   @Max(100)
   serviceChargePercent?: number;
+
+  @IsOptional()
+  @IsEnum(OrderFlowMode)
+  orderFlowMode?: OrderFlowMode;
 
   @IsOptional()
   @IsString()

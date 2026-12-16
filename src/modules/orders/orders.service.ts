@@ -150,6 +150,15 @@ export class OrdersService {
     if (![OrderStatus.PENDING, OrderStatus.CONFIRMED].includes(order.status)) {
       throw new BadRequestException('Order already sent or closed');
     }
+
+    if (await this.settingsService.isWaiterFloatFlow()) {
+      if (order.paymentStatus !== OrderPaymentStatus.PAID) {
+        throw new BadRequestException(
+          'In waiter-float mode, pay reception before sending to kitchen',
+        );
+      }
+    }
+
     order.status = OrderStatus.PREPARING;
     order.sentToKitchenAt = new Date();
     await this.ordersRepo.save(order);
@@ -158,9 +167,20 @@ export class OrdersService {
 
   async updateStatus(id: string, dto: UpdateOrderStatusDto) {
     const order = await this.findOne(id);
-    order.status = dto.status;
+    let nextStatus = dto.status;
 
-    if (dto.status === OrderStatus.COMPLETED) {
+    // Waiter-float: serving a paid ticket closes the house side of the order.
+    if (
+      nextStatus === OrderStatus.SERVED &&
+      (await this.settingsService.isWaiterFloatFlow()) &&
+      order.paymentStatus === OrderPaymentStatus.PAID
+    ) {
+      nextStatus = OrderStatus.COMPLETED;
+    }
+
+    order.status = nextStatus;
+
+    if (nextStatus === OrderStatus.COMPLETED) {
       order.completedAt = new Date();
       if (order.inventoryStatus !== OrderInventoryStatus.CONSUMED) {
         await this.inventoryService.deductForOrder(order);
@@ -171,7 +191,7 @@ export class OrdersService {
       }
     }
 
-    if (dto.status === OrderStatus.CANCELLED && order.tableId) {
+    if (nextStatus === OrderStatus.CANCELLED && order.tableId) {
       await this.tablesService.setStatus(order.tableId, TableStatus.AVAILABLE);
       if (order.inventoryStatus === OrderInventoryStatus.PENDING) {
         order.inventoryStatus = OrderInventoryStatus.RELEASED;

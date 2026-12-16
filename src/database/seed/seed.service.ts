@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { UserRole } from '../../common/enums';
+import { OrderFlowMode, UserRole } from '../../common/enums';
 import { Customer } from '../../modules/customers/customer.entity';
 import { Ingredient } from '../../modules/inventory/ingredient.entity';
 import { MenuCategory } from '../../modules/menu/menu-category.entity';
@@ -85,6 +85,7 @@ export class SeedService {
         currency: 'ETB',
         taxRatePercent: 15,
         serviceChargePercent: 0,
+        orderFlowMode: OrderFlowMode.STANDARD,
         receiptFooter: 'Thank you for dining with us',
       }),
     );

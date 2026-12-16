@@ -14,7 +14,9 @@ import {
   TableStatus,
 } from '../../common/enums';
 import { CashService } from '../cash/cash.service';
+import { WaiterFloatService } from '../cash/waiter-float.service';
 import { OrdersService } from '../orders/orders.service';
+import { SettingsService } from '../settings/settings.service';
 import { TablesService } from '../tables/tables.service';
 import { ProcessPaymentDto, RefundPaymentDto } from './dto/payment.dto';
 import { Payment } from './payment.entity';
@@ -27,6 +29,8 @@ export class PaymentsService {
     private readonly ordersService: OrdersService,
     private readonly tablesService: TablesService,
     private readonly cashService: CashService,
+    private readonly waiterFloatService: WaiterFloatService,
+    private readonly settingsService: SettingsService,
   ) {}
 
   async process(
@@ -41,12 +45,19 @@ export class PaymentsService {
       throw new BadRequestException('Order payments were refunded');
     }
 
+    const waiterFloatMode = await this.settingsService.isWaiterFloatFlow();
+
     const hasCash = dto.splits.some((s) => s.method === PaymentMethod.CASH);
     if (hasCash && !user.canAccessCashDrawer) {
       throw new ForbiddenException('No cash drawer access');
     }
     if (hasCash) {
       await this.cashService.requireOpenSession();
+    }
+
+    if (waiterFloatMode) {
+      const waiterId = order.serverId ?? user.id;
+      await this.waiterFloatService.requireOpenFloat(waiterId);
     }
 
     const paidSoFar = (order.payments || [])
@@ -85,15 +96,35 @@ export class PaymentsService {
       .filter((p) => p.status === PaymentStatus.COMPLETED)
       .reduce((sum, p) => sum + Number(p.amount), 0);
 
-    if (Number(completedPaid.toFixed(2)) >= Number(refreshed.total)) {
-      await this.ordersService.updateStatus(order.id, {
-        status: OrderStatus.COMPLETED,
-      });
-      if (refreshed.tableId) {
-        await this.tablesService.setStatus(
-          refreshed.tableId,
-          TableStatus.DIRTY,
+    const fullyPaid =
+      Number(completedPaid.toFixed(2)) >= Number(refreshed.total);
+
+    if (fullyPaid) {
+      if (waiterFloatMode) {
+        const waiterId = refreshed.serverId ?? user.id;
+        const justPaid = Number(
+          (completedPaid - paidSoFar).toFixed(2),
         );
+        await this.waiterFloatService.recordSale(waiterId, justPaid);
+
+        // Payment at reception = approval → fire kitchen (do not close yet).
+        if (
+          [OrderStatus.PENDING, OrderStatus.CONFIRMED].includes(
+            refreshed.status,
+          )
+        ) {
+          await this.ordersService.sendToKitchen(refreshed.id);
+        }
+      } else {
+        await this.ordersService.updateStatus(order.id, {
+          status: OrderStatus.COMPLETED,
+        });
+        if (refreshed.tableId) {
+          await this.tablesService.setStatus(
+            refreshed.tableId,
+            TableStatus.DIRTY,
+          );
+        }
       }
     }
 
