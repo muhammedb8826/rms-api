@@ -27,6 +27,10 @@ export class CreateMenuItemDto {
   @IsString()
   description?: string;
 
+  @IsOptional()
+  @IsString()
+  imageUrl?: string;
+
   @IsNumber()
   @Min(0)
   price: number;
@@ -56,6 +60,10 @@ export class UpdateMenuItemDto {
   @IsOptional()
   @IsString()
   description?: string;
+
+  @IsOptional()
+  @IsString()
+  imageUrl?: string | null;
 
   @IsOptional()
   @IsNumber()

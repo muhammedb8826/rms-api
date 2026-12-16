@@ -15,6 +15,8 @@ export const seedMenuItems = [
     price: 8.5,
     prepStation: PrepStation.PANTRY,
     prepTimeMinutes: 8,
+    imageUrl:
+      'https://images.unsplash.com/photo-1546793665-c74683f339c1?auto=format&fit=crop&w=600&q=80',
   },
   {
     categoryName: 'Starters',
@@ -23,6 +25,8 @@ export const seedMenuItems = [
     price: 6.0,
     prepStation: PrepStation.PANTRY,
     prepTimeMinutes: 5,
+    imageUrl:
+      'https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=600&q=80',
   },
   {
     categoryName: 'Mains',
@@ -31,6 +35,8 @@ export const seedMenuItems = [
     price: 14.5,
     prepStation: PrepStation.GRILL,
     prepTimeMinutes: 18,
+    imageUrl:
+      'https://images.unsplash.com/photo-1532550907401-a500c9a57435?auto=format&fit=crop&w=600&q=80',
   },
   {
     categoryName: 'Mains',
@@ -39,6 +45,8 @@ export const seedMenuItems = [
     price: 13.0,
     prepStation: PrepStation.GRILL,
     prepTimeMinutes: 15,
+    imageUrl:
+      'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=600&q=80',
   },
   {
     categoryName: 'Mains',
@@ -47,6 +55,8 @@ export const seedMenuItems = [
     price: 12.5,
     prepStation: PrepStation.FRYER,
     prepTimeMinutes: 14,
+    imageUrl:
+      'https://images.unsplash.com/photo-1579208030886-b937da0925dc?auto=format&fit=crop&w=600&q=80',
   },
   {
     categoryName: 'Drinks',
@@ -55,6 +65,8 @@ export const seedMenuItems = [
     price: 3.5,
     prepStation: PrepStation.BAR,
     prepTimeMinutes: 3,
+    imageUrl:
+      'https://images.unsplash.com/photo-1523677011783-c91d1bbe2fdc?auto=format&fit=crop&w=600&q=80',
   },
   {
     categoryName: 'Drinks',
@@ -63,6 +75,8 @@ export const seedMenuItems = [
     price: 2.5,
     prepStation: PrepStation.BAR,
     prepTimeMinutes: 2,
+    imageUrl:
+      'https://images.unsplash.com/photo-1510590337019-5ef8d3d32116?auto=format&fit=crop&w=600&q=80',
   },
   {
     categoryName: 'Desserts',
@@ -71,6 +85,8 @@ export const seedMenuItems = [
     price: 7.0,
     prepStation: PrepStation.DESSERT,
     prepTimeMinutes: 6,
+    imageUrl:
+      'https://images.unsplash.com/photo-1606313564200-e75d5e30476c?auto=format&fit=crop&w=600&q=80',
   },
 ] as const;
 

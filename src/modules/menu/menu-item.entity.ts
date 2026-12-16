@@ -21,6 +21,9 @@ export class MenuItem {
   @Column({ type: 'text', nullable: true })
   description: string | null;
 
+  @Column({ type: 'varchar', nullable: true })
+  imageUrl: string | null;
+
   @Column({ type: 'decimal', precision: 10, scale: 2 })
   price: number;
 

@@ -103,6 +103,7 @@ export class RecipesService {
     return {
       recipeId: recipe.id,
       menuItem: recipe.menuItem.name,
+      imageUrl: recipe.menuItem.imageUrl,
       menuPrice,
       foodCost: Number(foodCost.toFixed(4)),
       foodCostPercent,

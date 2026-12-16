@@ -195,6 +195,10 @@ export class SeedService {
         where: { name: item.name },
       });
       if (existing) {
+        if (!existing.imageUrl && item.imageUrl) {
+          existing.imageUrl = item.imageUrl;
+          await this.menuItemsRepo.save(existing);
+        }
         skipped += 1;
         continue;
       }
@@ -214,6 +218,7 @@ export class SeedService {
         this.menuItemsRepo.create({
           name: item.name,
           description: item.description,
+          imageUrl: item.imageUrl,
           price: item.price,
           prepStation: item.prepStation,
           prepTimeMinutes: item.prepTimeMinutes,

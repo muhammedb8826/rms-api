@@ -1,7 +1,8 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Between, Repository } from 'typeorm';
+import { Between, In, Repository } from 'typeorm';
 import { OrderStatus, PaymentStatus } from '../../common/enums';
+import { MenuItem } from '../menu/menu-item.entity';
 import { OrderItem } from '../orders/order-item.entity';
 import { Order } from '../orders/order.entity';
 import { Payment } from '../payments/payment.entity';
@@ -18,6 +19,8 @@ export class AnalyticsService {
     private readonly paymentsRepo: Repository<Payment>,
     @InjectRepository(Recipe)
     private readonly recipesRepo: Repository<Recipe>,
+    @InjectRepository(MenuItem)
+    private readonly menuItemsRepo: Repository<MenuItem>,
   ) {}
 
   private assertSensitiveAccess(user: { canViewSensitiveReports: boolean }) {
@@ -56,7 +59,7 @@ export class AnalyticsService {
 
     const itemCounts = new Map<
       string,
-      { name: string; quantity: number; revenue: number }
+      { name: string; quantity: number; revenue: number; imageUrl: string | null }
     >();
     for (const order of orders) {
       for (const item of order.items) {
@@ -64,10 +67,24 @@ export class AnalyticsService {
           name: item.name,
           quantity: 0,
           revenue: 0,
+          imageUrl: null,
         };
         existing.quantity += item.quantity;
         existing.revenue += Number(item.lineTotal);
         itemCounts.set(item.menuItemId, existing);
+      }
+    }
+
+    const menuIds = [...itemCounts.keys()];
+    if (menuIds.length > 0) {
+      const menuRows = await this.menuItemsRepo.find({
+        where: { id: In(menuIds) },
+      });
+      for (const row of menuRows) {
+        const entry = itemCounts.get(row.id);
+        if (entry) {
+          entry.imageUrl = row.imageUrl;
+        }
       }
     }
 
