@@ -46,6 +46,10 @@ lerna-debug.log*
 .temp
 .tmp
 
+# uploaded media
+uploads/*
+!uploads/.gitkeep
+
 # Runtime data
 pids
 *.pid

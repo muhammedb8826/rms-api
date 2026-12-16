@@ -10,6 +10,7 @@ import {
   ALL_PERMISSION_CODES,
   DEFAULT_ROLE_PERMISSIONS,
   PERMISSION_DEFINITIONS,
+  PermissionCode,
   codesFromLegacyFlags,
   flagsFromPermissions,
 } from '../../common/constants/permissions';
@@ -37,6 +38,8 @@ export class PermissionsService implements OnModuleInit {
   }
 
   async ensureCatalogSeeded() {
+    const newlyCreated: Permission[] = [];
+
     for (const def of PERMISSION_DEFINITIONS) {
       const existing = await this.permissionsRepo.findOne({
         where: { code: def.code },
@@ -46,7 +49,7 @@ export class PermissionsService implements OnModuleInit {
         existing.module = def.module;
         await this.permissionsRepo.save(existing);
       } else {
-        await this.permissionsRepo.save(
+        const created = await this.permissionsRepo.save(
           this.permissionsRepo.create({
             code: def.code,
             name: def.name,
@@ -54,17 +57,75 @@ export class PermissionsService implements OnModuleInit {
             description: null,
           }),
         );
+        newlyCreated.push(created);
       }
     }
 
     const roleCount = await this.rolePermissionsRepo.count();
     if (roleCount === 0) {
       await this.seedDefaultRolePermissions();
+    } else if (newlyCreated.length) {
+      await this.grantNewPermissionsToDefaultRoles(newlyCreated);
     }
 
     const userPermCount = await this.userPermissionsRepo.count();
     if (userPermCount === 0) {
       await this.backfillUserPermissionsFromLegacy();
+    } else if (newlyCreated.length) {
+      await this.grantNewPermissionsToMatchingUsers(newlyCreated);
+    }
+  }
+
+  /** Add newly introduced catalog codes onto role presets that include them by default. */
+  private async grantNewPermissionsToDefaultRoles(permissions: Permission[]) {
+    for (const role of Object.values(UserRole)) {
+      const defaults = new Set(DEFAULT_ROLE_PERMISSIONS[role] ?? []);
+      for (const permission of permissions) {
+        if (!defaults.has(permission.code as PermissionCode)) {
+          continue;
+        }
+        const exists = await this.rolePermissionsRepo.findOne({
+          where: { role, permissionId: permission.id },
+        });
+        if (!exists) {
+          await this.rolePermissionsRepo.save(
+            this.rolePermissionsRepo.create({
+              role,
+              permissionId: permission.id,
+            }),
+          );
+        }
+      }
+    }
+  }
+
+  /**
+   * Keep existing user override rows in sync for brand-new catalog codes
+   * when the user's role default includes them (e.g. media.* for managers).
+   */
+  private async grantNewPermissionsToMatchingUsers(permissions: Permission[]) {
+    const users = await this.usersRepo.find();
+    for (const user of users) {
+      if (user.role === UserRole.OWNER) continue;
+      const defaults = new Set(DEFAULT_ROLE_PERMISSIONS[user.role] ?? []);
+      const existingRows = await this.userPermissionsRepo.find({
+        where: { userId: user.id },
+      });
+      if (!existingRows.length) continue;
+
+      const have = new Set(existingRows.map((r) => r.permissionId));
+      for (const permission of permissions) {
+        if (!defaults.has(permission.code as PermissionCode)) {
+          continue;
+        }
+        if (have.has(permission.id)) continue;
+        await this.userPermissionsRepo.save(
+          this.userPermissionsRepo.create({
+            userId: user.id,
+            permissionId: permission.id,
+          }),
+        );
+      }
     }
   }
 

@@ -11,6 +11,8 @@ export const PERMISSION_DEFINITIONS = [
   { code: 'reports.sensitive', name: 'View sensitive reports', module: 'reports' },
   { code: 'menu.read', name: 'View menu', module: 'menu' },
   { code: 'menu.write', name: 'Manage menu', module: 'menu' },
+  { code: 'media.read', name: 'View media library', module: 'media' },
+  { code: 'media.write', name: 'Upload and manage media', module: 'media' },
   { code: 'inventory.read', name: 'View inventory', module: 'inventory' },
   { code: 'inventory.write', name: 'Manage inventory', module: 'inventory' },
   { code: 'recipes.read', name: 'View recipes', module: 'recipes' },
@@ -66,6 +68,7 @@ const OWNER_MANAGER: PermissionCode[] = [...ALL_PERMISSION_CODES];
 
 const CASHIER: PermissionCode[] = [
   'menu.read',
+  'media.read',
   'tables.read',
   'orders.read',
   'orders.write',

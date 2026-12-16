@@ -1,16 +1,28 @@
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import { existsSync, mkdirSync } from 'fs';
+import { join } from 'path';
 import { AppModule } from './app.module';
 import { UsersService } from './modules/users/users.service';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.enableCors({
     origin: true,
     credentials: true,
   });
 
   const config = app.get(ConfigService);
+  const uploadDir = config.get<string>(
+    'UPLOAD_DIR',
+    join(process.cwd(), 'uploads'),
+  );
+  if (!existsSync(uploadDir)) {
+    mkdirSync(uploadDir, { recursive: true });
+  }
+  app.useStaticAssets(uploadDir, { prefix: '/uploads/' });
+
   const usersService = app.get(UsersService);
   await seedAdminOnFirstBoot(config, usersService);
 

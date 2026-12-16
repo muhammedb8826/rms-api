@@ -9,6 +9,7 @@ import { CashModule } from './modules/cash/cash.module';
 import { CustomersModule } from './modules/customers/customers.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { KdsModule } from './modules/kds/kds.module';
+import { MediaModule } from './modules/media/media.module';
 import { MenuModule } from './modules/menu/menu.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { PaymentsModule } from './modules/payments/payments.module';
@@ -50,6 +51,7 @@ import { SeedModule } from './database/seed/seed.module';
     PermissionsModule,
     SettingsModule,
     MenuModule,
+    MediaModule,
     TablesModule,
     OrdersModule,
     PaymentsModule,
