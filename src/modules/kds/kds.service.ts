@@ -116,8 +116,14 @@ export class KdsService {
       }
     }
 
-    const tickets = await this.getTickets();
-    this.kdsGateway.broadcastTickets(tickets);
+    await this.notifyKitchenUpdate();
     return item;
+  }
+
+  /** Push the current ticket board to all KDS clients. */
+  async notifyKitchenUpdate(station?: PrepStation) {
+    const tickets = await this.getTickets(station);
+    this.kdsGateway.broadcastTickets(tickets);
+    return tickets;
   }
 }

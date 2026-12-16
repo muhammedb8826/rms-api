@@ -1,7 +1,11 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, In, Repository } from 'typeorm';
-import { OrderStatus, PaymentStatus } from '../../common/enums';
+import {
+  OrderStatus,
+  PaymentStatus,
+  PrepStation,
+} from '../../common/enums';
 import { hasPermission } from '../../common/utils/permission-check.util';
 import { MenuItem } from '../menu/menu-item.entity';
 import { OrderItem } from '../orders/order-item.entity';
@@ -53,7 +57,7 @@ export class AnalyticsService {
         createdAt: Between(start, end),
         status: OrderStatus.COMPLETED,
       },
-      relations: ['items'],
+      relations: ['items', 'table'],
     });
 
     const payments = await this.paymentsRepo.find({
@@ -68,7 +72,13 @@ export class AnalyticsService {
 
     const itemCounts = new Map<
       string,
-      { name: string; quantity: number; revenue: number; imageUrl: string | null }
+      {
+        name: string;
+        quantity: number;
+        revenue: number;
+        imageUrl: string | null;
+        prepStation: PrepStation | null;
+      }
     >();
     for (const order of orders) {
       for (const item of order.items) {
@@ -77,9 +87,13 @@ export class AnalyticsService {
           quantity: 0,
           revenue: 0,
           imageUrl: null,
+          prepStation: item.prepStation ?? null,
         };
         existing.quantity += item.quantity;
         existing.revenue += Number(item.lineTotal);
+        if (!existing.prepStation && item.prepStation) {
+          existing.prepStation = item.prepStation;
+        }
         itemCounts.set(item.menuItemId, existing);
       }
     }
@@ -93,16 +107,25 @@ export class AnalyticsService {
         const entry = itemCounts.get(row.id);
         if (entry) {
           entry.imageUrl = row.imageUrl;
+          entry.prepStation = row.prepStation ?? entry.prepStation;
         }
       }
     }
 
-    const topItems = Array.from(itemCounts.values())
-      .sort((a, b) => b.quantity - a.quantity)
-      .slice(0, 10);
+    const rankedItems = Array.from(itemCounts.values()).sort(
+      (a, b) => b.quantity - a.quantity,
+    );
+    const topItems = rankedItems.slice(0, 10);
+    const topFood = rankedItems
+      .filter((i) => i.prepStation !== PrepStation.BAR)
+      .slice(0, 8);
+    const topDrinks = rankedItems
+      .filter((i) => i.prepStation === PrepStation.BAR)
+      .slice(0, 8);
 
     const hourBuckets = Array.from({ length: 24 }, (_, hour) => ({
       hour,
+      label: `${String(hour).padStart(2, '0')}:00`,
       orders: 0,
       revenue: 0,
     }));
@@ -111,6 +134,48 @@ export class AnalyticsService {
       hourBuckets[hour].orders += 1;
       hourBuckets[hour].revenue += Number(order.total);
     }
+
+    const tableCounts = new Map<
+      string,
+      { name: string; orders: number; revenue: number }
+    >();
+    for (const order of orders) {
+      if (!order.tableId) continue;
+      const name = order.table?.name ?? 'Table';
+      const existing = tableCounts.get(order.tableId) ?? {
+        name,
+        orders: 0,
+        revenue: 0,
+      };
+      existing.orders += 1;
+      existing.revenue += Number(order.total);
+      tableCounts.set(order.tableId, existing);
+    }
+    const topTables = Array.from(tableCounts.values())
+      .sort((a, b) => b.orders - a.orders)
+      .slice(0, 10);
+
+    const paymentMethodMap = new Map<
+      string,
+      { method: string; count: number; amount: number }
+    >();
+    for (const payment of payments) {
+      const method = payment.method;
+      const existing = paymentMethodMap.get(method) ?? {
+        method,
+        count: 0,
+        amount: 0,
+      };
+      existing.count += 1;
+      existing.amount += Number(payment.amount);
+      paymentMethodMap.set(method, existing);
+    }
+    const paymentMethods = Array.from(paymentMethodMap.values())
+      .map((row) => ({
+        ...row,
+        amount: Number(row.amount.toFixed(2)),
+      }))
+      .sort((a, b) => b.amount - a.amount);
 
     const recipes = await this.recipesRepo.find({
       relations: ['menuItem', 'ingredients', 'ingredients.ingredient'],
@@ -149,6 +214,13 @@ export class AnalyticsService {
         .sort((a, b) => b.orders - a.orders)
         .slice(0, 5),
       topMenuItems: topItems,
+      trends: {
+        hourly: hourBuckets,
+        topTables,
+        paymentMethods,
+        topFood,
+        topDrinks,
+      },
     };
   }
 }

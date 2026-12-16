@@ -2,6 +2,7 @@ import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { MenuItem } from '../menu/menu-item.entity';
 import { InventoryModule } from '../inventory/inventory.module';
+import { KdsModule } from '../kds/kds.module';
 import { SettingsModule } from '../settings/settings.module';
 import { TablesModule } from '../tables/tables.module';
 import { OrderItem } from './order-item.entity';
@@ -15,6 +16,7 @@ import { OrdersService } from './orders.service';
     TablesModule,
     SettingsModule,
     forwardRef(() => InventoryModule),
+    forwardRef(() => KdsModule),
   ],
   controllers: [OrdersController],
   providers: [OrdersService],

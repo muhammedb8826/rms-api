@@ -1,8 +1,10 @@
 import {
   BadRequestException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
+  forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
@@ -18,6 +20,7 @@ import {
 import { MenuItem } from '../menu/menu-item.entity';
 import { TablesService } from '../tables/tables.service';
 import { InventoryService } from '../inventory/inventory.service';
+import { KdsService } from '../kds/kds.service';
 import { SettingsService } from '../settings/settings.service';
 import {
   normalizeSortOrder,
@@ -46,6 +49,8 @@ export class OrdersService {
     private readonly tablesService: TablesService,
     private readonly inventoryService: InventoryService,
     private readonly settingsService: SettingsService,
+    @Inject(forwardRef(() => KdsService))
+    private readonly kdsService: KdsService,
   ) {}
 
   async create(dto: CreateOrderDto, serverId?: string) {
@@ -163,6 +168,7 @@ export class OrdersService {
     order.status = OrderStatus.PREPARING;
     order.sentToKitchenAt = new Date();
     await this.ordersRepo.save(order);
+    await this.kdsService.notifyKitchenUpdate();
     return this.findOne(id);
   }
 
