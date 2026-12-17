@@ -4,8 +4,22 @@ import { compare, hash } from 'bcrypt';
 import { flagsFromPermissions } from '../../common/constants/permissions';
 import { UserRole } from '../../common/enums';
 import { PermissionsService } from '../permissions/permissions.service';
+import { User } from '../users/user.entity';
 import { UsersService } from '../users/users.service';
-import { ChangePasswordDto, LoginDto } from './dto/auth.dto';
+import {
+  ChangePasswordDto,
+  LoginDto,
+  EnrollPosDto,
+  UnlockPosDto,
+} from './dto/auth.dto';
+import { createHash, randomBytes } from 'node:crypto';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { PosEnrollment } from './pos-enrollment.entity';
+
+function digest(key: string) {
+  return createHash('sha256').update(key).digest('hex');
+}
 
 @Injectable()
 export class AuthService {
@@ -13,7 +27,67 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly permissionsService: PermissionsService,
     private readonly jwtService: JwtService,
+    @InjectRepository(PosEnrollment)
+    private readonly enrollments: Repository<PosEnrollment>,
   ) {}
+
+  async enroll(userId: string, dto: EnrollPosDto) {
+    const user = await this.usersService.findById(userId);
+    if (
+      !user.isActive ||
+      user.role !== UserRole.WAITER ||
+      !(await compare(dto.password, user.passwordHash))
+    ) {
+      throw new UnauthorizedException(
+        'Active waiter and correct password required',
+      );
+    }
+    const key = randomBytes(32).toString('hex');
+    const expiresAt = new Date(Date.now() + 12 * 3600000);
+    await this.enrollments.upsert(
+      {
+        userId,
+        keyHash: digest(key),
+        pinHash: await hash(dto.pin, 10),
+        failures: 0,
+        expiresAt,
+      },
+      ['userId'],
+    );
+    return { userId, name: user.name, key, expiresAt };
+  }
+
+  async unlock(dto: UnlockPosDto) {
+    // Commit failed attempts before raising the authentication error.
+    const waiter = await this.enrollments.manager.transaction(
+      async (manager) => {
+        const repo = manager.getRepository(PosEnrollment);
+        const entry = await repo.findOne({
+          where: { userId: dto.userId, keyHash: digest(dto.key) },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (
+          !entry ||
+          entry.expiresAt.getTime() <= Date.now() ||
+          entry.failures >= 5
+        )
+          return null;
+        if (!(await compare(dto.pin, entry.pinHash))) {
+          await repo.increment({ userId: entry.userId }, 'failures', 1);
+          return null;
+        }
+        const user = await manager.findOneBy(User, { id: entry.userId });
+        if (!user?.isActive || user.role !== UserRole.WAITER) return null;
+        await repo.update(entry.userId, { failures: 0 });
+        return user;
+      },
+    );
+    if (!waiter)
+      throw new UnauthorizedException(
+        'Invalid PIN or expired enrollment. Sign in with your password after five attempts.',
+      );
+    return this.buildAuthResponse(waiter);
+  }
 
   async login(dto: LoginDto) {
     const user = await this.usersService.findByEmail(dto.email);
@@ -38,6 +112,7 @@ export class AuthService {
 
     const passwordHash = await hash(dto.newPassword, 10);
     await this.usersService.updatePassword(user.id, passwordHash);
+    await this.enrollments.delete({ userId });
 
     return { message: 'Password updated successfully' };
   }
