@@ -6,7 +6,7 @@ import {
   ManyToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
-import { PaymentMethod, PaymentStatus } from '../../common/enums';
+import { PaymentStatus } from '../../common/enums';
 import { Order } from '../orders/order.entity';
 import { User } from '../users/user.entity';
 
@@ -22,8 +22,9 @@ export class Payment {
   @JoinColumn({ name: 'orderId' })
   order: Order;
 
-  @Column({ type: 'enum', enum: PaymentMethod })
-  method: PaymentMethod;
+  /** Catalog code from payment_methods (e.g. cash, card, telebirr). */
+  @Column({ type: 'varchar', length: 40 })
+  method: string;
 
   @Column({ type: 'enum', enum: PaymentStatus, default: PaymentStatus.PENDING })
   status: PaymentStatus;

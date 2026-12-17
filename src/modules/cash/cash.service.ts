@@ -1,15 +1,14 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
+  forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import {
-  CashSessionStatus,
-  PaymentMethod,
-  PaymentStatus,
-} from '../../common/enums';
+import { CashSessionStatus, PaymentStatus } from '../../common/enums';
+import { PaymentMethodsService } from '../payments/payment-methods.service';
 import { Payment } from '../payments/payment.entity';
 import { CloseCashSessionDto, OpenCashSessionDto } from './dto/cash.dto';
 import { CashSession } from './cash-session.entity';
@@ -21,6 +20,8 @@ export class CashService {
     private readonly sessionsRepo: Repository<CashSession>,
     @InjectRepository(Payment)
     private readonly paymentsRepo: Repository<Payment>,
+    @Inject(forwardRef(() => PaymentMethodsService))
+    private readonly paymentMethodsService: PaymentMethodsService,
   ) {}
 
   async getCurrent() {
@@ -54,9 +55,12 @@ export class CashService {
       throw new BadRequestException('No open cash session');
     }
 
+    const cashCodes = await this.paymentMethodsService.cashAffectingCodes();
+    const methods = cashCodes.length ? cashCodes : ['cash'];
+
     const cashPayments = await this.paymentsRepo
       .createQueryBuilder('payment')
-      .where('payment.method = :method', { method: PaymentMethod.CASH })
+      .where('payment.method IN (:...methods)', { methods })
       .andWhere('payment.status = :status', { status: PaymentStatus.COMPLETED })
       .andWhere('payment.createdAt >= :openedAt', {
         openedAt: session.openedAt,

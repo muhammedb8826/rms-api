@@ -61,6 +61,7 @@ export enum PrepStation {
   GENERAL = 'general',
 }
 
+/** @deprecated Use payment_methods catalog codes (string). */
 export enum PaymentMethod {
   CASH = 'cash',
   CARD = 'card',

@@ -1,20 +1,20 @@
 import {
   ArrayMinSize,
   IsArray,
-  IsEnum,
   IsNumber,
   IsOptional,
   IsString,
   IsUUID,
   Min,
+  MinLength,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { PaymentMethod } from '../../../common/enums';
 
 export class PaymentSplitDto {
-  @IsEnum(PaymentMethod)
-  method: PaymentMethod;
+  @IsString()
+  @MinLength(1)
+  method: string;
 
   @IsNumber()
   @Min(0.01)
