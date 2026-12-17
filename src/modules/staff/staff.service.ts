@@ -1,7 +1,9 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
+  forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, IsNull, Repository } from 'typeorm';
@@ -17,6 +19,7 @@ export class StaffService {
     private readonly shiftsRepo: Repository<Shift>,
     @InjectRepository(Attendance)
     private readonly attendanceRepo: Repository<Attendance>,
+    @Inject(forwardRef(() => UsersService))
     private readonly usersService: UsersService,
   ) {}
 

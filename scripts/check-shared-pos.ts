@@ -21,7 +21,7 @@ async function run() {
       getEffectivePermissionCodes: async () => [],
     } as unknown as PermissionsService;
     const auth = new AuthService(
-      new UsersService(users, permissions),
+      new UsersService(users, permissions, {} as never),
       permissions,
       new JwtService({ secret: randomUUID() }),
       entries,

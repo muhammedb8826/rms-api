@@ -17,6 +17,7 @@ import {
   paginateRepository,
 } from '../../common/utils/pagination.util';
 import { PermissionsService } from '../permissions/permissions.service';
+import { StaffService } from '../staff/staff.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { User } from './user.entity';
 
@@ -32,6 +33,8 @@ export class UsersService {
     private readonly usersRepo: Repository<User>,
     @Inject(forwardRef(() => PermissionsService))
     private readonly permissionsService: PermissionsService,
+    @Inject(forwardRef(() => StaffService))
+    private readonly staffService: StaffService,
   ) {}
 
   async toPublicUser(user: User): Promise<PublicUser> {
@@ -65,17 +68,42 @@ export class UsersService {
     const passwordHash = await hash(dto.password, 10);
 
     const user = await this.create({
-      name: dto.name,
-      email: dto.email,
+      name: dto.name.trim(),
+      email: dto.email.trim().toLowerCase(),
       passwordHash,
       role,
       hourlyRate: dto.hourlyRate ?? 0,
+      phone: dto.phone?.trim() || null,
+      avatarUrl: dto.avatarUrl?.trim() || null,
+      address: dto.address?.trim() || null,
+      hireDate: dto.hireDate || null,
+      employmentType: dto.employmentType?.trim() || null,
+      notes: dto.notes?.trim() || null,
+      assignedTableIds: dto.assignedTableIds?.length
+        ? dto.assignedTableIds
+        : null,
       canAccessCashDrawer: false,
       canVoidOrders: false,
       canViewSensitiveReports: false,
     });
 
-    await this.permissionsService.applyRoleDefaultsToUser(user.id, role);
+    if (dto.permissionCodes?.length) {
+      await this.permissionsService.updateUserPermissions(user.id, {
+        permissionCodes: dto.permissionCodes,
+      });
+    } else {
+      await this.permissionsService.applyRoleDefaultsToUser(user.id, role);
+    }
+
+    if (dto.firstShift) {
+      await this.staffService.createShift({
+        employeeId: user.id,
+        startTime: dto.firstShift.startTime,
+        endTime: dto.firstShift.endTime,
+        notes: dto.firstShift.notes,
+      });
+    }
+
     return this.toPublicUser(await this.findById(user.id));
   }
 

@@ -30,6 +30,27 @@ export class User {
   @Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
   hourlyRate: number;
 
+  @Column({ type: 'varchar', length: 40, nullable: true })
+  phone: string | null;
+
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  avatarUrl: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  address: string | null;
+
+  @Column({ type: 'date', nullable: true })
+  hireDate: string | null;
+
+  @Column({ type: 'varchar', length: 40, nullable: true })
+  employmentType: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  notes: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  assignedTableIds: string[] | null;
+
   @Column({ default: true })
   isActive: boolean;
 

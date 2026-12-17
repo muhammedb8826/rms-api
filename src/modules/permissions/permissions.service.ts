@@ -1,11 +1,13 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { hash } from 'bcrypt';
+import { In, Not, Repository } from 'typeorm';
 import {
   ALL_PERMISSION_CODES,
   DEFAULT_ROLE_PERMISSIONS,
@@ -285,6 +287,16 @@ export class PermissionsService implements OnModuleInit {
       permissionCodes?: string[];
       isActive?: boolean;
       hourlyRate?: number;
+      name?: string;
+      email?: string;
+      password?: string;
+      phone?: string | null;
+      avatarUrl?: string | null;
+      address?: string | null;
+      hireDate?: string | null;
+      employmentType?: string | null;
+      notes?: string | null;
+      assignedTableIds?: string[] | null;
       canAccessCashDrawer?: boolean;
       canVoidOrders?: boolean;
       canViewSensitiveReports?: boolean;
@@ -303,6 +315,56 @@ export class PermissionsService implements OnModuleInit {
     }
     if (data.hourlyRate !== undefined) {
       user.hourlyRate = data.hourlyRate;
+    }
+    if (data.name !== undefined) {
+      const trimmed = data.name.trim();
+      if (!trimmed) {
+        throw new BadRequestException('Name is required');
+      }
+      user.name = trimmed;
+    }
+    if (data.email !== undefined) {
+      const email = data.email.trim().toLowerCase();
+      if (!email) {
+        throw new BadRequestException('Email is required');
+      }
+      const taken = await this.usersRepo.findOne({
+        where: { email, id: Not(userId) },
+      });
+      if (taken) {
+        throw new ConflictException('Email already registered');
+      }
+      user.email = email;
+    }
+    if (data.password !== undefined) {
+      const password = data.password.trim();
+      if (password.length < 6) {
+        throw new BadRequestException('Password must be at least 6 characters');
+      }
+      user.passwordHash = await hash(password, 10);
+    }
+    if (data.phone !== undefined) {
+      user.phone = data.phone?.trim() || null;
+    }
+    if (data.avatarUrl !== undefined) {
+      user.avatarUrl = data.avatarUrl?.trim() || null;
+    }
+    if (data.address !== undefined) {
+      user.address = data.address?.trim() || null;
+    }
+    if (data.hireDate !== undefined) {
+      user.hireDate = data.hireDate || null;
+    }
+    if (data.employmentType !== undefined) {
+      user.employmentType = data.employmentType?.trim() || null;
+    }
+    if (data.notes !== undefined) {
+      user.notes = data.notes?.trim() || null;
+    }
+    if (data.assignedTableIds !== undefined) {
+      user.assignedTableIds = data.assignedTableIds?.length
+        ? data.assignedTableIds
+        : null;
     }
 
     let codes: string[] | undefined = data.permissionCodes;
