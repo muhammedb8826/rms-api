@@ -77,10 +77,8 @@ export class PaymentsService {
       await this.cashService.requireOpenSession();
     }
 
-    if (waiterFloatMode) {
-      const waiterId = order.serverId ?? user.id;
-      await this.waiterFloatService.requireOpenFloat(waiterId);
-    }
+    // Guest collection in float mode does not require an open float at pay
+    // time if the advance was already settled; still record against float when open.
 
     const paidSoFar = (order.payments || [])
       .filter((p) => p.status === PaymentStatus.COMPLETED)
@@ -118,32 +116,28 @@ export class PaymentsService {
       .filter((p) => p.status === PaymentStatus.COMPLETED)
       .reduce((sum, p) => sum + Number(p.amount), 0);
 
+    const justPaid = Number((completedPaid - paidSoFar).toFixed(2));
     const fullyPaid =
       Number(completedPaid.toFixed(2)) >= Number(refreshed.total);
 
-    if (fullyPaid) {
-      if (waiterFloatMode) {
-        const waiterId = refreshed.serverId ?? user.id;
-        const justPaid = Number((completedPaid - paidSoFar).toFixed(2));
-        await this.waiterFloatService.recordSale(waiterId, justPaid);
-
-        if (
-          [OrderStatus.PENDING, OrderStatus.CONFIRMED].includes(
-            refreshed.status,
-          )
-        ) {
-          await this.ordersService.sendToKitchen(refreshed.id);
-        }
-      } else {
-        await this.ordersService.updateStatus(order.id, {
-          status: OrderStatus.COMPLETED,
-        });
-        if (refreshed.tableId) {
-          await this.tablesService.setStatus(
-            refreshed.tableId,
-            TableStatus.DIRTY,
-          );
-        }
+    if (waiterFloatMode) {
+      const waiterId = refreshed.serverId ?? user.id;
+      if (justPaid > 0) {
+        await this.waiterFloatService.recordCustomerCollection(
+          waiterId,
+          justPaid,
+        );
+      }
+      // Guest payment does not release kitchen — that is settle-advance.
+    } else if (fullyPaid) {
+      await this.ordersService.updateStatus(order.id, {
+        status: OrderStatus.COMPLETED,
+      });
+      if (refreshed.tableId) {
+        await this.tablesService.setStatus(
+          refreshed.tableId,
+          TableStatus.DIRTY,
+        );
       }
     }
 

@@ -52,6 +52,14 @@ export class OrdersController {
     return this.ordersService.sendToKitchen(id);
   }
 
+  @Post(':id/settle-advance')
+  @Roles(UserRole.OWNER, UserRole.MANAGER, UserRole.CASHIER)
+  @RequirePermissions('waiter_float.write')
+  @ApiMessage('Advance settled — kitchen released')
+  settleAdvance(@Param('id') id: string) {
+    return this.ordersService.settleAdvance(id);
+  }
+
   @Patch(':id/status')
   updateStatus(@Param('id') id: string, @Body() dto: UpdateOrderStatusDto) {
     return this.ordersService.updateStatus(id, dto);

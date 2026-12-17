@@ -46,9 +46,17 @@ export class WaiterFloatSession {
   @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
   openingFloat: number;
 
-  /** Sum of house payments taken from this waiter's orders during the float */
+  /** Internal settlements drawn from this advance (kitchen release). */
   @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
-  salesPaidToHouse: number;
+  settledToHouse: number;
+
+  /** Guest payments collected against this waiter's float orders. */
+  @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
+  customerCollected: number;
+
+  /** Guest cash already remitted mid-shift (v1 usually 0). */
+  @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
+  customerRemitted: number;
 
   @Column({ type: 'decimal', precision: 12, scale: 2, nullable: true })
   closingCash: number | null;

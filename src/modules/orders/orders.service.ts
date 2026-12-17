@@ -18,6 +18,7 @@ import {
   TableStatus,
 } from '../../common/enums';
 import { MenuItem } from '../menu/menu-item.entity';
+import { WaiterFloatService } from '../cash/waiter-float.service';
 import { TablesService } from '../tables/tables.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { KdsService } from '../kds/kds.service';
@@ -49,6 +50,8 @@ export class OrdersService {
     private readonly tablesService: TablesService,
     private readonly inventoryService: InventoryService,
     private readonly settingsService: SettingsService,
+    @Inject(forwardRef(() => WaiterFloatService))
+    private readonly waiterFloatService: WaiterFloatService,
     @Inject(forwardRef(() => KdsService))
     private readonly kdsService: KdsService,
   ) {}
@@ -158,9 +161,12 @@ export class OrdersService {
     }
 
     if (await this.settingsService.isWaiterFloatFlow()) {
-      if (order.paymentStatus !== OrderPaymentStatus.PAID) {
+      const released =
+        !!order.advanceSettledAt ||
+        order.paymentStatus === OrderPaymentStatus.PAID;
+      if (!released) {
         throw new BadRequestException(
-          'In waiter-float mode, pay reception before sending to kitchen',
+          'In waiter-float mode, cashier must settle from the waiter advance before kitchen',
         );
       }
     }
@@ -169,6 +175,50 @@ export class OrdersService {
     order.sentToKitchenAt = new Date();
     await this.ordersRepo.save(order);
     await this.kdsService.notifyKitchenUpdate();
+    return this.findOne(id);
+  }
+
+  /**
+   * Waiter-float: draw order total from the waiter's opening advance and
+   * release kitchen. Guest paymentStatus stays unpaid.
+   */
+  async settleAdvance(id: string) {
+    if (!(await this.settingsService.isWaiterFloatFlow())) {
+      throw new BadRequestException(
+        'Advance settlement is only available in waiter-float mode',
+      );
+    }
+
+    const order = await this.findOne(id);
+    if ([OrderStatus.COMPLETED, OrderStatus.CANCELLED].includes(order.status)) {
+      throw new BadRequestException('Order is already closed');
+    }
+    if (order.advanceSettledAt) {
+      throw new BadRequestException('Order advance already settled');
+    }
+    if (!order.serverId) {
+      throw new BadRequestException('Order has no assigned waiter');
+    }
+
+    const paidSoFar = (order.payments || [])
+      .filter((p) => p.status === PaymentStatus.COMPLETED)
+      .reduce((sum, p) => sum + Number(p.amount), 0);
+    const amount = Number((Number(order.total) - paidSoFar).toFixed(2));
+    if (amount <= 0) {
+      throw new BadRequestException('Nothing left to settle from advance');
+    }
+
+    await this.waiterFloatService.recordSettlement(order.serverId, amount);
+
+    order.advanceSettledAt = new Date();
+    order.advanceSettlementAmount = amount;
+    await this.ordersRepo.save(order);
+
+    if (
+      [OrderStatus.PENDING, OrderStatus.CONFIRMED].includes(order.status)
+    ) {
+      return this.sendToKitchen(id);
+    }
     return this.findOne(id);
   }
 

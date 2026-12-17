@@ -105,6 +105,13 @@ export class Order {
   @Column({ type: 'timestamptz', nullable: true })
   sentToKitchenAt: Date | null;
 
+  /** Waiter-float: cashier settled this order from the opening advance. */
+  @Column({ type: 'timestamptz', nullable: true })
+  advanceSettledAt: Date | null;
+
+  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
+  advanceSettlementAmount: number | null;
+
   @Column({ type: 'timestamptz', nullable: true })
   completedAt: Date | null;
 
