@@ -102,6 +102,11 @@ export function patchSection(
     )
       reject();
     if (
+      label === 'Terminal authorization (hours)' &&
+      (!Number.isInteger(+value) || +value < 1 || +value > 720)
+    )
+      reject();
+    if (
       label === 'POS PIN max attempts' &&
       (!Number.isInteger(+value) || +value < 1 || +value > 10)
     )

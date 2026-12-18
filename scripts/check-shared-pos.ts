@@ -1,62 +1,84 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { JwtService } from '@nestjs/jwt';
 import { hash } from 'bcrypt';
 import db from '../src/database/data-source';
 import { UserRole } from '../src/common/enums';
-import { AuthService } from '../src/modules/auth/auth.service';
-import { PosEnrollment } from '../src/modules/auth/pos-enrollment.entity';
-import { UsersService } from '../src/modules/users/users.service';
 import { User } from '../src/modules/users/user.entity';
-import { PermissionsService } from '../src/modules/permissions/permissions.service';
 
+import { Terminal } from '../src/modules/auth/terminal.entity';
+import { TerminalService } from '../src/modules/auth/terminal.service';
+import { RestaurantSettings } from '../src/modules/settings/restaurant-settings.entity';
+import { Shift } from '../src/modules/staff/shift.entity';
 async function run() {
   await db.initialize();
   const runner = db.createQueryRunner();
   await runner.startTransaction();
   try {
     const users = runner.manager.getRepository(User);
-    const entries = runner.manager.getRepository(PosEnrollment);
-    const permissions = {
-      getEffectivePermissionCodes: async () => [],
-    } as unknown as PermissionsService;
-    const auth = new AuthService(
-      new UsersService(users, permissions, {} as never),
-      permissions,
-      new JwtService({ secret: randomUUID() }),
-      entries,
-    );
+    const entries = runner.manager.getRepository(Terminal);
+    const auth = new TerminalService(entries);
+    const settings = await runner.manager.findOneOrFail(RestaurantSettings, {
+      where: {},
+      order: { createdAt: 'ASC' },
+    });
+    settings.preferences = {
+      ...settings.preferences,
+      'staff-config': {
+        'Enable fast employee switching': true,
+        'Terminal PIN length': '6',
+      },
+      security: { 'POS PIN max attempts': '5' },
+    };
+    await runner.manager.save(settings);
     const password = randomUUID();
     const pin = '012345';
-    const create = () =>
+    const create = (role = UserRole.WAITER) =>
       users.save(
         users.create({
           name: 'POS test',
           email: randomUUID() + '@example.invalid',
           passwordHash,
-          role: UserRole.WAITER,
+          role,
         }),
       );
     const passwordHash = await hash(password, 4);
     const a = await create();
-    const b = await create();
-    const first = await auth.enroll(a.id, { pin });
-    const second = await auth.enroll(b.id, { pin });
-    await assert.rejects(auth.unlock({ ...first, userId: b.id, pin }));
-    for (const seat of [first, second, first]) {
-      assert.equal((await auth.unlock({ ...seat, pin })).user.id, seat.userId);
-    }
-    for (let i = 0; i < 5; i++) {
-      await assert.rejects(auth.unlock({ ...first, pin: '111111' }));
-    }
-    await assert.rejects(auth.unlock({ ...first, pin }));
-    const renewed = await auth.enroll(a.id, { pin });
-    await assert.rejects(auth.unlock({ ...first, pin }));
-    assert.equal((await auth.unlock({ ...renewed, pin })).user.id, a.id);
-    await entries.update(a.id, { expiresAt: new Date(0) });
-    await assert.rejects(auth.unlock({ ...renewed, pin }));
-    await users.update(b.id, { isActive: false });
-    await assert.rejects(auth.unlock({ ...second, pin }));
+    const b = await create(UserRole.CASHIER);
+    const admin = { ...(await create(UserRole.MANAGER)), enrolledAt: 1 };
+    await assert.rejects(auth.activate({ ...a, enrolledAt: 1 }, 'POS'));
+    const { key, id } = await auth.activate(admin, 'Front desk');
+    for (const p of [a, b, admin]) await auth.manage(admin, id, p.id, pin);
+    assert.equal((await auth.roster(key)).people.length, 3);
+    await assert.rejects(auth.unlock(key, admin.id, pin));
+    const waiter = { ...a, ...(await auth.unlock(key, a.id, pin)) };
+    await auth.validate(waiter);
+    const cashier = { ...b, ...(await auth.unlock(key, b.id, pin)) };
+    await assert.rejects(auth.validate(waiter));
+    await auth.validate(cashier);
+    await assert.rejects(auth.approve(cashier, 'discount', 'test'));
+    await assert.rejects(auth.approve(cashier, 'discount', 'test', a.id, pin));
+    await auth.approve(cashier, 'refund', 'test', admin.id, pin);
+    await auth.touch(cashier, true);
+    await assert.rejects(auth.validate(cashier));
+    for (let i = 0; i < 5; i++)
+      await assert.rejects(auth.unlock(key, b.id, '111111'));
+    await assert.rejects(auth.unlock(key, b.id, pin));
+    await auth.manage(admin, id, b.id, pin);
+    settings.preferences['staff-config'][
+      'Require scheduled shift for PIN access'
+    ] = true;
+    await runner.manager.save(settings);
+    await assert.rejects(auth.unlock(key, b.id, pin));
+    await runner.manager.save(Shift, {
+      employeeId: b.id,
+      startTime: new Date(Date.now() - 10000),
+      endTime: new Date(Date.now() + 60000),
+    });
+    const active = { ...b, ...(await auth.unlock(key, b.id, pin)) };
+    await auth.validate(active);
+    await auth.manage(admin, id);
+    await assert.rejects(auth.validate(active));
+    await assert.rejects(auth.roster(key));
     console.log('Shared POS checks passed');
   } finally {
     await runner.rollbackTransaction();

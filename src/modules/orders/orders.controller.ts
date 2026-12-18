@@ -1,3 +1,4 @@
+import { RequireApproval } from '../../common/decorators/approval.decorator';
 import {
   Body,
   Controller,
@@ -31,6 +32,7 @@ import { OrdersService } from './orders.service';
 export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
 
+  @RequireApproval('new-order')
   @Post()
   @ApiMessage('Order created successfully')
   create(@Body() dto: CreateOrderDto, @CurrentUser() user: { id: string }) {
@@ -60,11 +62,13 @@ export class OrdersController {
     return this.ordersService.settleAdvance(id);
   }
 
+  @RequireApproval('order-status')
   @Patch(':id/status')
   updateStatus(@Param('id') id: string, @Body() dto: UpdateOrderStatusDto) {
     return this.ordersService.updateStatus(id, dto);
   }
 
+  @RequireApproval('discount')
   @Patch(':id/discount')
   @Roles(UserRole.OWNER, UserRole.MANAGER, UserRole.CASHIER)
   @RequirePermissions('orders.discount')
@@ -77,12 +81,14 @@ export class OrdersController {
     return this.ordersService.addItem(id, dto);
   }
 
+  @RequireApproval('void')
   @Delete(':id/items/:itemId')
   removeItem(@Param('id') id: string, @Param('itemId') itemId: string) {
     return this.ordersService.removeItem(id, itemId);
   }
 
   @Post(':id/items/:itemId/void')
+  @RequireApproval('void')
   @RequirePermissions('orders.void')
   voidItem(
     @Param('id') id: string,

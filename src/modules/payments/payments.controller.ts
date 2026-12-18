@@ -1,3 +1,4 @@
+import { RequireApproval } from '../../common/decorators/approval.decorator';
 import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
@@ -30,7 +31,8 @@ export class PaymentsController {
   }
 
   @Post(':id/refund')
-  @Roles(UserRole.OWNER, UserRole.MANAGER)
+  @RequireApproval('refund')
+  @Roles(UserRole.OWNER, UserRole.MANAGER, UserRole.CASHIER)
   @RequirePermissions('payments.refund')
   refund(
     @Param('id') id: string,

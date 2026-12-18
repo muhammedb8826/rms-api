@@ -1,3 +1,4 @@
+import { TerminalService, type Operator } from './terminal.service';
 import { UsersService } from '../users/users.service';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
@@ -10,6 +11,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
     config: ConfigService,
     private users: UsersService,
+    private terminals: TerminalService,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -21,6 +23,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   async validate(payload: {
     provider: string;
+    terminalId?: string;
+    sid?: string;
     iat: number;
     sub: string;
     email: string;
@@ -39,6 +43,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       staff.email !== payload.email
     )
       throw new UnauthorizedException();
+    if (payload.provider === 'pin')
+      await this.terminals.validate({
+        ...payload,
+        id: staff.id,
+        role: staff.role,
+      } as Operator);
     const permissions = payload.permissions ?? [];
     const flags =
       permissions.length > 0
@@ -51,6 +61,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     return {
       id: payload.sub,
+      terminalId: payload.terminalId,
+      sid: payload.sid,
       enrolledAt: payload.provider === 'keycloak' ? payload.iat : undefined,
       email: payload.email,
       role: payload.role,

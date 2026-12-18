@@ -838,6 +838,8 @@ export const design = {
           "10"
         ],
         [
+          "Terminal PIN length","6","4,6"
+        ],["Terminal authorization (hours)","12"],[
           "POS operator timeout (seconds)",
           "30"
         ]
@@ -848,8 +850,8 @@ export const design = {
           true
         ],
         [
-          "Require individual PIN enrollment",
-          true
+          "Require scheduled shift for PIN access",false
+        ],["Require discount approval",true],["Require void approval",true
         ],
         [
           "Enable attendance tracking",
