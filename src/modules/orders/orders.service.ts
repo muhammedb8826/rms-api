@@ -142,7 +142,7 @@ export class OrdersService {
         : 'createdAt';
     return paginateRepository(this.ordersRepo, query, {
       where: query.status ? { status: query.status } : undefined,
-      relations: ['items', 'table', 'payments'],
+      relations: ['items', 'table', 'payments', 'server'],
       order: { [sortBy]: normalizeSortOrder(query.sortOrder) },
     });
   }
