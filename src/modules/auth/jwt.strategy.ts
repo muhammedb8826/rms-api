@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { UsersService } from '../users/users.service';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
@@ -6,15 +7,21 @@ import { flagsFromPermissions } from '../../common/constants/permissions';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor(config: ConfigService) {
+  constructor(
+    config: ConfigService,
+    private users: UsersService,
+  ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: config.get<string>('JWT_SECRET', 'dev-secret-change-me'),
+      algorithms: ['HS256'],
+      secretOrKey: config.getOrThrow<string>('JWT_SECRET'),
     });
   }
 
-  validate(payload: {
+  async validate(payload: {
+    provider: string;
+    iat: number;
     sub: string;
     email: string;
     role: string;
@@ -23,6 +30,15 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     canVoidOrders?: boolean;
     canViewSensitiveReports?: boolean;
   }) {
+    if (!['keycloak', 'pin'].includes(payload.provider))
+      throw new UnauthorizedException();
+    const staff = await this.users.findById(payload.sub);
+    if (
+      !staff.isActive ||
+      staff.role !== payload.role ||
+      staff.email !== payload.email
+    )
+      throw new UnauthorizedException();
     const permissions = payload.permissions ?? [];
     const flags =
       permissions.length > 0
@@ -35,6 +51,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     return {
       id: payload.sub,
+      enrolledAt: payload.provider === 'keycloak' ? payload.iat : undefined,
       email: payload.email,
       role: payload.role,
       permissions,

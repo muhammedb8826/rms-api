@@ -55,9 +55,25 @@ export class PaymentsService {
     const waiterFloatMode = await this.settingsService.isWaiterFloatFlow();
 
     const methodCodes = [...new Set(dto.splits.map((s) => s.method.trim()))];
-    const catalog = await this.paymentMethodsService.findActiveByCodes(
-      methodCodes,
-    );
+    const policy = (await this.settingsService.get()).preferences;
+    if (
+      policy.workflow?.['Allow split bills'] === false &&
+      dto.splits.length > 1
+    )
+      throw new BadRequestException('Split payments are disabled');
+    const labels: Record<string, string> = {
+      cash: 'Cash payments',
+      card: 'Card terminal',
+      chapa: 'Chapa hosted payments',
+      telebirr: 'Telebirr',
+      mpesa: 'M-PESA',
+    };
+    if (methodCodes.some((code) => policy.payments?.[labels[code]] === false))
+      throw new BadRequestException(
+        'Payment method disabled by restaurant policy',
+      );
+    const catalog =
+      await this.paymentMethodsService.findActiveByCodes(methodCodes);
     const byCode = new Map(catalog.map((m) => [m.code, m]));
     for (const code of methodCodes) {
       if (!byCode.has(code)) {
@@ -214,5 +230,4 @@ export class PaymentsService {
       order: { createdAt: 'ASC' },
     });
   }
-
 }

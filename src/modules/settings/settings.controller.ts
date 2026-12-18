@@ -12,8 +12,26 @@ export class SettingsController {
   constructor(private readonly settingsService: SettingsService) {}
 
   @Get()
-  get() {
-    return this.settingsService.get();
+  async get() {
+    const settings = await this.settingsService.get();
+    const preferences = Object.fromEntries(
+      Object.entries(settings.preferences).filter(([key]) =>
+        [
+          'general',
+          'branding',
+          'branch',
+          'advance',
+          'workflow',
+          'payments',
+          'kitchen-config',
+          'staff-config',
+          'notifications-config',
+          'localization',
+          'customer-config',
+        ].includes(key),
+      ),
+    );
+    return { ...settings, preferences };
   }
 
   @Patch()

@@ -132,7 +132,6 @@ export class SeedService {
       await this.usersService.createStaff({
         name: staff.name,
         email: staff.email,
-        password: staff.password,
         role: staff.role as UserRole,
         hourlyRate: staff.hourlyRate,
       });

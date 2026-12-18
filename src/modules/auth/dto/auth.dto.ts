@@ -1,4 +1,4 @@
-import { IsEmail, IsString, IsUUID, Matches, MinLength } from 'class-validator';
+import { IsString, IsUUID, Matches } from 'class-validator';
 
 class PinDto {
   @IsString()
@@ -6,10 +6,7 @@ class PinDto {
   pin!: string;
 }
 
-export class EnrollPosDto extends PinDto {
-  @IsString()
-  password!: string;
-}
+export class EnrollPosDto extends PinDto {}
 
 export class UnlockPosDto extends PinDto {
   @IsUUID()
@@ -18,21 +15,4 @@ export class UnlockPosDto extends PinDto {
   @IsString()
   @Matches(/^[a-f0-9]{64}$/)
   key!: string;
-}
-
-export class LoginDto {
-  @IsEmail()
-  email!: string;
-
-  @IsString()
-  password!: string;
-}
-
-export class ChangePasswordDto {
-  @IsString()
-  currentPassword!: string;
-
-  @IsString()
-  @MinLength(6)
-  newPassword!: string;
 }

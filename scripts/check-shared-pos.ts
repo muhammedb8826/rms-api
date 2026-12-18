@@ -40,8 +40,8 @@ async function run() {
     const passwordHash = await hash(password, 4);
     const a = await create();
     const b = await create();
-    const first = await auth.enroll(a.id, { password, pin });
-    const second = await auth.enroll(b.id, { password, pin });
+    const first = await auth.enroll(a.id, { pin });
+    const second = await auth.enroll(b.id, { pin });
     await assert.rejects(auth.unlock({ ...first, userId: b.id, pin }));
     for (const seat of [first, second, first]) {
       assert.equal((await auth.unlock({ ...seat, pin })).user.id, seat.userId);
@@ -50,7 +50,7 @@ async function run() {
       await assert.rejects(auth.unlock({ ...first, pin: '111111' }));
     }
     await assert.rejects(auth.unlock({ ...first, pin }));
-    const renewed = await auth.enroll(a.id, { password, pin });
+    const renewed = await auth.enroll(a.id, { pin });
     await assert.rejects(auth.unlock({ ...first, pin }));
     assert.equal((await auth.unlock({ ...renewed, pin })).user.id, a.id);
     await entries.update(a.id, { expiresAt: new Date(0) });

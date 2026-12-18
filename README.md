@@ -5,7 +5,7 @@ NestJS backend for POS, Kitchen Display, Inventory, Staff, and Analytics.
 ## Setup
 
 1. Create a Postgres database named `restaurant` (or match `.env`).
-2. Copy env values into `.env`.
+2. Copy env values into `.env` and follow the [Keycloak and manual subscription setup](docs/KEYCLOAK.md).
 3. Install and run:
 
 ```bash
@@ -36,15 +36,13 @@ This creates:
 - Recipes linked to menu items
 - Sample customers
 
-Staff demo password: `password123`
-
-On first boot (empty users table), the app still creates the owner automatically.
-After first login, change the password with `POST /auth/change-password`.
+Staff sign in with verified Keycloak accounts matching their RMS email.
 
 ## Auth
 
-- `POST /auth/login` — get JWT
-- `POST /auth/change-password` — authenticated password change
+- `GET /auth/identity` returns the public realm and client settings
+- `POST /auth/keycloak` completes the authorization code flow with PKCE
+- `GET /auth/subscription` returns current activation and renewal information
 - `POST /users` — owner/manager creates staff user
 
 Send `Authorization: Bearer <token>` on protected routes.

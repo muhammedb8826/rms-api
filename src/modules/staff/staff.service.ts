@@ -1,3 +1,4 @@
+import { RestaurantSettings } from '../settings/restaurant-settings.entity';
 import {
   BadRequestException,
   Inject,
@@ -52,6 +53,15 @@ export class StaffService {
   }
 
   async clockIn(dto: ClockInDto) {
+    const config = await this.attendanceRepo.manager.findOne(
+      RestaurantSettings,
+      { where: {}, order: { createdAt: 'ASC' } },
+    );
+    if (
+      config?.preferences['staff-config']?.['Enable attendance tracking'] ===
+      false
+    )
+      throw new BadRequestException('Attendance tracking is disabled');
     await this.usersService.findById(dto.employeeId);
     const open = await this.attendanceRepo.findOne({
       where: { employeeId: dto.employeeId, clockOut: IsNull() },

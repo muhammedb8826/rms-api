@@ -120,10 +120,10 @@ export class KdsService {
     return item;
   }
 
-  /** Push the current ticket board to all KDS clients. */
+  /** Tell clients to reload through the protected API. */
   async notifyKitchenUpdate(station?: PrepStation) {
     const tickets = await this.getTickets(station);
-    this.kdsGateway.broadcastTickets(tickets);
+    this.kdsGateway.notifyTicketsChanged();
     return tickets;
   }
 }

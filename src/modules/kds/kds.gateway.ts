@@ -17,7 +17,8 @@ export class KdsGateway implements OnGatewayConnection {
     client.emit('connected', { message: 'KDS connected' });
   }
 
-  broadcastTickets(tickets: unknown) {
-    this.server?.emit('tickets', tickets);
+  notifyTicketsChanged() {
+    // Ticket data must go through the authenticated and licensed HTTP endpoint.
+    this.server?.emit('tickets-changed');
   }
 }

@@ -67,6 +67,9 @@ export class RestaurantSettings {
   @Column({ default: true })
   printShowTaxBreakdown: boolean;
 
+  @Column({ type: 'jsonb', default: {} })
+  preferences: Record<string, Record<string, string | boolean>>;
+
   @CreateDateColumn()
   createdAt: Date;
 

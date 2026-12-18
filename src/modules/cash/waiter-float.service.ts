@@ -1,3 +1,4 @@
+import { RestaurantSettings } from '../settings/restaurant-settings.entity';
 import {
   BadRequestException,
   Injectable,
@@ -26,9 +27,9 @@ export class WaiterFloatService {
 
   toView(session: WaiterFloatSession): WaiterFloatView {
     const unusedAdvance = Number(
-      (
-        Number(session.openingFloat) - Number(session.settledToHouse)
-      ).toFixed(2),
+      (Number(session.openingFloat) - Number(session.settledToHouse)).toFixed(
+        2,
+      ),
     );
     const expectedReturn = Number(
       (
@@ -67,6 +68,15 @@ export class WaiterFloatService {
   }
 
   async open(dto: OpenWaiterFloatDto, openedById: string) {
+    const config = await this.floatsRepo.manager.findOne(RestaurantSettings, {
+      where: {},
+      order: { createdAt: 'ASC' },
+    });
+    const max = config?.preferences.advance?.['Maximum advance (ETB)'];
+    if (max !== undefined && dto.openingFloat > Number(max))
+      throw new BadRequestException(
+        'Opening amount exceeds the configured maximum advance',
+      );
     const existing = await this.getOpenForWaiter(dto.waiterId);
     if (existing) {
       throw new BadRequestException('This waiter already has an open float');
@@ -85,9 +95,7 @@ export class WaiterFloatService {
         openedAt: new Date(),
       }),
     );
-    return this.toView(
-      (await this.findOne(saved.id)) as WaiterFloatSession,
-    );
+    return this.toView((await this.findOne(saved.id)) as WaiterFloatSession);
   }
 
   async close(waiterId: string, dto: CloseWaiterFloatDto, closedById: string) {
@@ -97,9 +105,9 @@ export class WaiterFloatService {
     }
 
     const unusedAdvance = Number(
-      (
-        Number(session.openingFloat) - Number(session.settledToHouse)
-      ).toFixed(2),
+      (Number(session.openingFloat) - Number(session.settledToHouse)).toFixed(
+        2,
+      ),
     );
     const expectedCash = Number(
       (
@@ -136,9 +144,9 @@ export class WaiterFloatService {
 
   unusedAdvance(session: WaiterFloatSession) {
     return Number(
-      (
-        Number(session.openingFloat) - Number(session.settledToHouse)
-      ).toFixed(2),
+      (Number(session.openingFloat) - Number(session.settledToHouse)).toFixed(
+        2,
+      ),
     );
   }
 

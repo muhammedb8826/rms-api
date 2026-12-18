@@ -1,0 +1,43 @@
+{
+  "realm": "qenenia-rms",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "bruteForceProtected": true,
+  "loginWithEmailAllowed": true,
+  "clients": [
+    {
+      "clientId": "rms-web",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/login"
+      ],
+      "webOrigins": [
+        "http://localhost:3000"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "${RMS_EMAIL}",
+      "email": "${RMS_EMAIL}",
+      "firstName": "Restaurant",
+      "lastName": "Owner",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${RMS_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}

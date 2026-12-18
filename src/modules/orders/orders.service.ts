@@ -57,6 +57,10 @@ export class OrdersService {
   ) {}
 
   async create(dto: CreateOrderDto, serverId?: string) {
+    const channels = (await this.settingsService.get()).preferences.branch;
+    const channel = dto.type === OrderType.DINE_IN ? 'dine-in' : dto.type;
+    if (channels?.['Enable ' + channel] === false)
+      throw new BadRequestException('Order channel is disabled');
     if (dto.type === OrderType.DINE_IN && !dto.tableId) {
       throw new BadRequestException('Dine-in orders require a table');
     }
@@ -214,9 +218,7 @@ export class OrdersService {
     order.advanceSettlementAmount = amount;
     await this.ordersRepo.save(order);
 
-    if (
-      [OrderStatus.PENDING, OrderStatus.CONFIRMED].includes(order.status)
-    ) {
+    if ([OrderStatus.PENDING, OrderStatus.CONFIRMED].includes(order.status)) {
       return this.sendToKitchen(id);
     }
     return this.findOne(id);

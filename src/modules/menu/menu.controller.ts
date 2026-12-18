@@ -13,6 +13,7 @@ import { ApiMessage } from '../../common/decorators/api-message.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { UserRole } from '../../common/enums';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import {
@@ -58,8 +59,12 @@ export class MenuController {
 
   @Patch('items/:id')
   @Roles(UserRole.OWNER, UserRole.MANAGER)
-  updateItem(@Param('id') id: string, @Body() dto: UpdateMenuItemDto) {
-    return this.menuService.updateItem(id, dto);
+  updateItem(
+    @Param('id') id: string,
+    @Body() dto: UpdateMenuItemDto,
+    @CurrentUser() user: { email: string },
+  ) {
+    return this.menuService.updateItem(id, dto, user.email);
   }
 
   @Delete('items/:id')

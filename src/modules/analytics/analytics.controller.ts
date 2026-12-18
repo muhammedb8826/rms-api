@@ -12,6 +12,11 @@ import { AnalyticsService } from './analytics.service';
 export class AnalyticsController {
   constructor(private readonly analyticsService: AnalyticsService) {}
 
+  @Get('overview')
+  overview(@CurrentUser() user: { canViewSensitiveReports: boolean }) {
+    return this.analyticsService.overview(user);
+  }
+
   @Get('dashboard')
   dashboard(
     @Query('from') from: string,

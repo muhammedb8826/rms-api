@@ -1,11 +1,11 @@
+import { Attendance } from '../staff/attendance.entity';
+import { RestaurantSettings } from '../settings/restaurant-settings.entity';
+import { IsNull, Not } from 'typeorm';
+import { UserRole, OrderFlowMode } from '../../common/enums';
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, In, Repository } from 'typeorm';
-import {
-  OrderStatus,
-  PaymentStatus,
-  PrepStation,
-} from '../../common/enums';
+import { OrderStatus, PaymentStatus, PrepStation } from '../../common/enums';
 import { hasPermission } from '../../common/utils/permission-check.util';
 import { MenuItem } from '../menu/menu-item.entity';
 import { OrderItem } from '../orders/order-item.entity';
@@ -36,6 +36,116 @@ export class AnalyticsService {
     if (!hasPermission(user, 'reports.sensitive')) {
       throw new ForbiddenException('Sensitive reports restricted');
     }
+  }
+
+  async overview(user: {
+    role?: string;
+    permissions?: string[];
+    canViewSensitiveReports?: boolean;
+  }) {
+    this.assertSensitiveAccess(user);
+    const manager = this.ordersRepo.manager;
+    const settings = await manager.findOne(RestaurantSettings, {
+      where: {},
+      order: { createdAt: 'ASC' },
+    });
+    const timezone = String(
+      settings?.preferences.localization?.Timezone || 'Africa/Addis_Ababa',
+    );
+    const cutoff = String(
+      settings?.preferences.general?.['Business day cutoff'] || '00:00',
+    );
+    const format = new Intl.DateTimeFormat('sv-SE', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    function businessDay(date: Date) {
+      const [day, time] = format.format(date).split(' ');
+      const d = new Date(day + 'T00:00:00Z');
+      if (time < cutoff) d.setUTCDate(d.getUTCDate() - 1);
+      return d.toISOString().slice(0, 10);
+    }
+    const now = new Date();
+    const days = Array.from({ length: 7 }, (_, i) =>
+      new Date(Date.parse(businessDay(now)) - (6 - i) * 86400000)
+        .toISOString()
+        .slice(0, 10),
+    );
+    const [payments, active, attendance, recent] = await Promise.all([
+      this.paymentsRepo.find({
+        where: {
+          createdAt: Between(new Date(+now - 9 * 86400000), now),
+          status: PaymentStatus.COMPLETED,
+        },
+        select: { amount: true, method: true, createdAt: true },
+      }),
+      this.ordersRepo.find({
+        where: {
+          status: Not(In([OrderStatus.COMPLETED, OrderStatus.CANCELLED])),
+        },
+        select: {
+          id: true,
+          status: true,
+          paymentStatus: true,
+          advanceSettledAt: true,
+        },
+      }),
+      manager.find(Attendance, {
+        where: {
+          clockOut: IsNull(),
+          employee: { role: UserRole.WAITER, isActive: true },
+        },
+        select: { employeeId: true },
+      }),
+      this.ordersRepo.find({
+        take: 5,
+        order: { createdAt: 'DESC' },
+        relations: { server: true, table: true },
+        select: {
+          id: true,
+          orderNumber: true,
+          createdAt: true,
+          status: true,
+          total: true,
+          paymentStatus: true,
+          server: { name: true },
+          table: { name: true },
+        },
+      }),
+    ]);
+    const methods = new Map<string, number>();
+    const sales = days.map((date) => ({ date, amount: 0 }));
+    for (const payment of payments) {
+      const day = businessDay(payment.createdAt);
+      const bucket = sales.find((s) => s.date === day);
+      if (!bucket) continue;
+      bucket.amount += Number(payment.amount);
+      methods.set(
+        payment.method,
+        (methods.get(payment.method) ?? 0) + Number(payment.amount),
+      );
+    }
+    return {
+      sales,
+      methods: Array.from(methods, ([name, amount]) => ({ name, amount })),
+      recent,
+      active: active.length,
+      onDuty: new Set(attendance.map((a) => a.employeeId)).size,
+      awaiting:
+        settings?.orderFlowMode === OrderFlowMode.WAITER_FLOAT
+          ? active.filter(
+              (o) =>
+                !o.advanceSettledAt &&
+                o.paymentStatus !== 'paid' &&
+                [OrderStatus.PENDING, OrderStatus.CONFIRMED].includes(o.status),
+            ).length
+          : 0,
+    };
   }
 
   async dashboard(

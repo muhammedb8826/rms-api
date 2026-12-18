@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {
   ConflictException,
   Inject,
@@ -65,7 +66,7 @@ export class UsersService {
 
   async createStaff(dto: CreateUserDto): Promise<PublicUser> {
     const role = dto.role ?? UserRole.WAITER;
-    const passwordHash = await hash(dto.password, 10);
+    const passwordHash = await hash(randomUUID(), 10);
 
     const user = await this.create({
       name: dto.name.trim(),

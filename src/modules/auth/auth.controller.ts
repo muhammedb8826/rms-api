@@ -1,14 +1,18 @@
-import { Body, Controller, Post, UseGuards } from '@nestjs/common';
-import { ApiMessage } from '../../common/decorators/api-message.decorator';
+import {
+  Body,
+  Controller,
+  Get,
+  UnauthorizedException,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { AuthGuard } from '@nestjs/passport';
+import { identity, CodeDto } from './keycloak';
+import { subscription, requireSubscription } from './subscription';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { AuthService } from './auth.service';
-import {
-  ChangePasswordDto,
-  LoginDto,
-  EnrollPosDto,
-  UnlockPosDto,
-} from './dto/auth.dto';
+import { EnrollPosDto, UnlockPosDto } from './dto/auth.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -16,28 +20,28 @@ export class AuthController {
 
   @Post('pos/enroll')
   @UseGuards(JwtAuthGuard)
-  enroll(@CurrentUser() user: { id: string }, @Body() dto: EnrollPosDto) {
+  enroll(
+    @CurrentUser() user: { id: string; enrolledAt?: number },
+    @Body() dto: EnrollPosDto,
+  ) {
+    if (!user.enrolledAt || Date.now() / 1000 - user.enrolledAt > 300)
+      throw new UnauthorizedException('Sign in with Keycloak again to enroll');
     return this.authService.enroll(user.id, dto);
   }
 
   @Post('pos/unlock')
   unlock(@Body() dto: UnlockPosDto) {
+    requireSubscription();
     return this.authService.unlock(dto);
   }
 
-  @Post('login')
-  @ApiMessage('Login successful')
-  login(@Body() dto: LoginDto) {
-    return this.authService.login(dto);
+  @Get('identity') identity() {
+    return identity();
   }
-
-  @Post('change-password')
-  @UseGuards(JwtAuthGuard)
-  @ApiMessage('Password updated successfully')
-  changePassword(
-    @CurrentUser() user: { id: string },
-    @Body() dto: ChangePasswordDto,
-  ) {
-    return this.authService.changePassword(user.id, dto);
+  @Post('keycloak') signIn(@Body() dto: CodeDto) {
+    return this.authService.keycloak(dto);
+  }
+  @Get('subscription') @UseGuards(AuthGuard('jwt')) status() {
+    return subscription();
   }
 }
